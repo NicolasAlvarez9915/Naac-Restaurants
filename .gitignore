@@ -1,0 +1,23 @@
+# Local tool/config/cache output
+.local/
+.env
+.env.*
+!.env.example
+
+# .NET
+**/bin/
+**/obj/
+*.user
+*.suo
+
+# Angular / Node
+**/node_modules/
+**/dist/
+**/.angular/
+
+# Editors and OS
+.vs/
+.idea/
+.vscode/settings.json
+Thumbs.db
+Desktop.ini
