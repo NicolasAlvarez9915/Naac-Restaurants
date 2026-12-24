@@ -1,0 +1,61 @@
+.roles-page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 48px 24px;
+}
+
+header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.eyebrow {
+  color: #457568;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+h1 {
+  margin: 8px 0;
+  color: #182230;
+  font-size: clamp(24px, 4vw, 34px);
+}
+
+.organization-name {
+  color: #667085;
+}
+
+.tab-content {
+  padding: 24px 2px;
+}
+
+mat-accordion {
+  --mat-expansion-header-collapsed-state-height: auto;
+  --mat-expansion-header-expanded-state-height: auto;
+
+  display: block;
+  margin-top: 16px;
+}
+
+mat-expansion-panel-header {
+  min-height: 48px;
+  padding-block: 10px;
+}
+
+.notice {
+  color: #1c5b4a;
+  font-weight: 600;
+}
+
+.error-message {
+  color: #b42318;
+}
+
+@media (max-width: 560px) {
+  header {
+    flex-direction: column;
+  }
+}

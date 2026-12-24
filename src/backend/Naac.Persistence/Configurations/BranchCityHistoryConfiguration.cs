@@ -41,6 +41,12 @@ internal sealed class BranchCityHistoryConfiguration : IEntityTypeConfiguration<
             .HasForeignKey(history => history.CityId)
             .OnDelete(DeleteBehavior.NoAction)
             .HasConstraintName("FK_BranchCityHistory_PlatformCity");
+        builder.HasOne<NaacUser>()
+            .WithMany()
+            .HasForeignKey(history => history.ChangedByUserId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.NoAction)
+            .HasConstraintName("FK_BranchCityHistory_AspNetUsers_ChangedByUserId");
 
         builder.HasIndex(history => new
             {

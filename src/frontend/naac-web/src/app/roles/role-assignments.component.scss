@@ -1,0 +1,71 @@
+:host {
+  display: block;
+}
+
+mat-form-field {
+  width: 100%;
+  max-width: 480px;
+}
+
+section {
+  margin-top: 24px;
+}
+
+h2:focus {
+  outline: none;
+}
+
+form {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.assignment-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assignment-list li {
+  padding: 16px;
+  border: 1px solid #e6e9ef;
+  border-radius: 10px;
+}
+
+.assignment-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.scope,
+.inactive {
+  display: block;
+  color: #667085;
+}
+
+.inactive {
+  color: #7a2e0e;
+}
+
+summary {
+  cursor: pointer;
+}
+
+.notice {
+  color: #1c5b4a;
+  font-weight: 600;
+}
+
+.notice:empty {
+  margin: 0;
+}
+
+.error-message {
+  color: #b42318;
+}

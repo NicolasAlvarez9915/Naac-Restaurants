@@ -1,0 +1,56 @@
+.auth-page {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 24px;
+  background: #f5f7f8;
+}
+
+.login-card {
+  width: min(100%, 420px);
+  padding: 36px;
+  border: 1px solid #e6e9ef;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgb(16 24 40 / 8%);
+}
+
+.eyebrow {
+  color: #457568;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+h1 {
+  margin: 12px 0;
+  color: #182230;
+  font-size: 28px;
+}
+
+.intro {
+  margin-bottom: 28px;
+  color: #667085;
+}
+
+form {
+  display: grid;
+  gap: 12px;
+}
+
+.error-message {
+  margin: 0;
+  color: #b42318;
+}
+
+button {
+  min-height: 44px;
+  background: #153f35;
+  color: #fff;
+}
+
+@media (max-width: 480px) {
+  .login-card {
+    padding: 26px 20px;
+  }
+}

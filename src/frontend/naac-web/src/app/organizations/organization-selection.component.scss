@@ -1,0 +1,85 @@
+.organization-page {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 48px 24px;
+}
+
+header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 32px;
+}
+
+.eyebrow {
+  color: #457568;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+h1 {
+  margin: 8px 0;
+  color: #182230;
+  font-size: clamp(24px, 4vw, 34px);
+}
+
+.user-name,
+.empty-state p {
+  color: #667085;
+}
+
+.organization-list {
+  display: grid;
+  gap: 12px;
+}
+
+.organization-option {
+  display: flex;
+  min-height: 64px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px;
+  border: 1px solid #e6e9ef;
+  border-radius: 10px;
+  background: #fff;
+  color: #182230;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.organization-option.selected {
+  border-color: #1c5b4a;
+  background: #e9f2ef;
+}
+
+.selected-label {
+  color: #1c5b4a;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.organization-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.empty-state {
+  padding: 28px;
+  border: 1px solid #e6e9ef;
+  border-radius: 12px;
+}
+
+.error-message {
+  color: #b42318;
+}
+
+@media (max-width: 560px) {
+  header {
+    flex-direction: column;
+  }
+}

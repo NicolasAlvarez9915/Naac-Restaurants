@@ -1,0 +1,139 @@
+<main class="roles-page">
+  <header>
+    <div>
+      <p class="eyebrow">NAAC RESTAURANTS</p>
+      <h1>Administrar roles</h1>
+      <p class="organization-name">{{ organizationName() }}</p>
+    </div>
+    <a mat-button routerLink="/organizations">Volver a organizaciones</a>
+  </header>
+
+  <p class="notice" role="status">{{ notice() }}</p>
+
+  @if (loading()) {
+    <p role="status">Cargando roles…</p>
+  } @else if (loadError()) {
+    <p class="error-message" role="alert">{{ loadError() }}</p>
+    <button mat-stroked-button type="button" (click)="load()">Reintentar</button>
+  } @else if (context(); as context) {
+    <mat-tab-group [selectedIndex]="selectedTab()" (selectedIndexChange)="changeTab($event)">
+      <mat-tab label="Roles">
+        <div class="tab-content">
+          @if (editor(); as editor) {
+            <app-role-editor
+              [role]="editor.role"
+              [permissions]="context.permissions"
+              [saving]="saving()"
+              [errorMessage]="editorError()"
+              (saved)="saveRole($event)"
+              (cancelled)="closeEditor()"
+            />
+          } @else {
+            <button #createButton mat-flat-button type="button" (click)="openEditor(null)">
+              Crear rol personalizado
+            </button>
+            @if (roles().length === 0) {
+              <p>La organización no tiene roles. Crea uno o clona una plantilla.</p>
+            }
+            <mat-accordion>
+              @for (role of roles(); track role.roleId) {
+                <mat-expansion-panel>
+                  <mat-expansion-panel-header>
+                    <mat-panel-title>{{ role.name }}</mat-panel-title>
+                    <mat-panel-description>
+                      {{ describeScopes(role.allowedScopeMask) }} ·
+                      {{ role.permissionKeys.length }} permisos
+                    </mat-panel-description>
+                  </mat-expansion-panel-header>
+                  <ng-template matExpansionPanelContent>
+                    <p>
+                      Código: <code>{{ role.code }}</code>
+                    </p>
+                    @if (role.description) {
+                      <p>{{ role.description }}</p>
+                    }
+                    <app-permission-summary
+                      [permissionKeys]="role.permissionKeys"
+                      [catalog]="context.permissions"
+                    />
+                    <button
+                      mat-stroked-button
+                      type="button"
+                      [attr.aria-label]="'Editar ' + role.name"
+                      (click)="openEditor(role)"
+                    >
+                      Editar
+                    </button>
+                  </ng-template>
+                </mat-expansion-panel>
+              }
+            </mat-accordion>
+          }
+        </div>
+      </mat-tab>
+
+      <mat-tab label="Plantillas">
+        <div class="tab-content">
+          <p>
+            Las plantillas son de solo lectura. Clona una para obtener un rol que puedas editar y
+            asignar.
+          </p>
+          @if (cloneError()) {
+            <p class="error-message" role="alert">{{ cloneError() }}</p>
+          }
+          @if (templates().length === 0) {
+            <p>No hay plantillas disponibles.</p>
+          }
+          <mat-accordion>
+            @for (template of templates(); track template.roleTemplateId) {
+              <mat-expansion-panel>
+                <mat-expansion-panel-header>
+                  <mat-panel-title>{{ template.name }}</mat-panel-title>
+                  <mat-panel-description>
+                    {{ describeScopes(template.allowedScopeMask) }} ·
+                    {{ template.permissionKeys.length }} permisos
+                  </mat-panel-description>
+                </mat-expansion-panel-header>
+                <ng-template matExpansionPanelContent>
+                  @if (template.description) {
+                    <p>{{ template.description }}</p>
+                  }
+                  <app-permission-summary
+                    [permissionKeys]="template.permissionKeys"
+                    [catalog]="context.permissions"
+                  />
+                  @if (usedCodes().has(template.code)) {
+                    <p>
+                      Ya existe un rol con el código <code>{{ template.code }}</code>. Edítalo en la
+                      pestaña Roles.
+                    </p>
+                  } @else {
+                    <button
+                      mat-stroked-button
+                      type="button"
+                      [attr.aria-label]="'Clonar ' + template.name"
+                      [disabled]="saving()"
+                      (click)="cloneTemplate(template)"
+                    >
+                      {{ saving() ? 'Clonando…' : 'Clonar' }}
+                    </button>
+                  }
+                </ng-template>
+              </mat-expansion-panel>
+            }
+          </mat-accordion>
+        </div>
+      </mat-tab>
+
+      <mat-tab label="Asignaciones">
+        <div class="tab-content">
+          <app-role-assignments
+            [organizationId]="organizationId"
+            [context]="context"
+            [roles]="roles()"
+          />
+        </div>
+      </mat-tab>
+    </mat-tab-group>
+  }
+</main>

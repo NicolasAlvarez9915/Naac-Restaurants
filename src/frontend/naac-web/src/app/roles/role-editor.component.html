@@ -1,0 +1,78 @@
+<section aria-labelledby="editor-title">
+  <h2 #heading id="editor-title" tabindex="-1">
+    {{ role() ? 'Editar rol: ' + role()!.name : 'Crear rol personalizado' }}
+  </h2>
+
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <div class="fields">
+      <mat-form-field appearance="outline">
+        <mat-label>Nombre</mat-label>
+        <input matInput formControlName="name" maxlength="120" required />
+        <mat-error>Ingresa un nombre de hasta 120 caracteres.</mat-error>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Código</mat-label>
+        <input matInput formControlName="code" maxlength="80" autocomplete="off" required />
+        <mat-hint>Único en la organización. Ejemplo: cajero-noche</mat-hint>
+        <mat-error>Ingresa un código de hasta 80 caracteres.</mat-error>
+      </mat-form-field>
+    </div>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Descripción (opcional)</mat-label>
+      <textarea matInput formControlName="description" maxlength="300" rows="2"></textarea>
+      <mat-error>La descripción admite hasta 300 caracteres.</mat-error>
+    </mat-form-field>
+
+    <fieldset formGroupName="scopes" aria-describedby="scopes-hint">
+      <legend>Ámbitos donde se puede asignar</legend>
+      @for (scope of scopes; track scope.type) {
+        <mat-checkbox [formControlName]="scope.type">{{ scope.label }}</mat-checkbox>
+      }
+      <p id="scopes-hint" class="hint">
+        Si quitas un ámbito, las asignaciones existentes en él dejan de dar acceso.
+      </p>
+      @if (form.controls.scopes.touched && form.controls.scopes.invalid) {
+        <p class="error-message" role="alert">Selecciona al menos un ámbito.</p>
+      }
+    </fieldset>
+
+    <h3>Permisos ({{ selectedKeys().size }} seleccionados)</h3>
+    <p class="hint">
+      <span class="p1">P1</span> identifica permisos de funciones previstas para una fase posterior.
+    </p>
+    <div class="permission-groups">
+      @for (group of permissionGroups(); track group.moduleCode) {
+        <fieldset>
+          <legend>{{ group.label }}</legend>
+          @for (permission of group.permissions; track permission.permissionKey) {
+            <mat-checkbox
+              [checked]="selectedKeys().has(permission.permissionKey)"
+              (change)="togglePermission(permission.permissionKey, $event.checked)"
+            >
+              {{ permission.description }}
+              @if (permission.isP1) {
+                <span class="p1">P1</span>
+              }
+              <code>{{ permission.permissionKey }}</code>
+            </mat-checkbox>
+          }
+        </fieldset>
+      }
+    </div>
+
+    @if (errorMessage(); as message) {
+      <p class="error-message" role="alert">{{ message }}</p>
+    }
+
+    <div class="actions">
+      <button mat-flat-button type="submit" [disabled]="saving()">
+        {{ saving() ? 'Guardando…' : 'Guardar rol' }}
+      </button>
+      <button mat-button type="button" [disabled]="saving()" (click)="cancelled.emit()">
+        Cancelar
+      </button>
+    </div>
+  </form>
+</section>

@@ -1,0 +1,50 @@
+<main class="organization-page">
+  <header>
+    <div>
+      <p class="eyebrow">NAAC RESTAURANTS</p>
+      <h1>Selecciona una organización</h1>
+      @if (session.currentUser(); as user) {
+        <p class="user-name">Sesión iniciada como {{ user.displayName }}</p>
+      }
+    </div>
+    <button mat-button type="button" (click)="logout()">Cerrar sesión</button>
+  </header>
+
+  @if (loading()) {
+    <p role="status">Cargando organizaciones…</p>
+  } @else if (errorMessage(); as message) {
+    <p class="error-message" role="alert">{{ message }}</p>
+  } @else if (session.organizations().length === 0) {
+    <section class="empty-state" aria-labelledby="empty-title">
+      <h2 id="empty-title">No tienes organizaciones activas</h2>
+      <p>Solicita acceso al administrador de tu organización.</p>
+    </section>
+  } @else {
+    <section class="organization-list" aria-label="Organizaciones disponibles">
+      @for (organization of session.organizations(); track organization.organizationId) {
+        <button
+          class="organization-option"
+          [class.selected]="session.selectedOrganizationId() === organization.organizationId"
+          [attr.aria-pressed]="session.selectedOrganizationId() === organization.organizationId"
+          type="button"
+          (click)="selectOrganization(organization.organizationId)"
+        >
+          <span>{{ organization.commercialName || organization.legalName }}</span>
+          @if (session.selectedOrganizationId() === organization.organizationId) {
+            <span class="selected-label">Seleccionada</span>
+          }
+        </button>
+      }
+    </section>
+    @if (canManageRoles() || canManageOrganization()) {
+      <nav class="organization-actions" aria-label="Administración de la organización">
+        @if (canManageOrganization()) {
+          <a mat-flat-button routerLink="/organizations/management">Administrar organización</a>
+        }
+        @if (canManageRoles()) {
+          <a mat-flat-button routerLink="/organizations/roles">Administrar roles</a>
+        }
+      </nav>
+    }
+  }
+</main>

@@ -1,0 +1,139 @@
+@if (context().memberships.length === 0) {
+  <p>La organización no tiene personas con membresía activa.</p>
+} @else {
+  <mat-form-field appearance="outline">
+    <mat-label>Persona</mat-label>
+    <mat-select
+      [value]="membershipId()"
+      [disabled]="saving()"
+      (selectionChange)="selectMembership($event.value)"
+    >
+      @for (item of context().memberships; track item.membershipId) {
+        <mat-option [value]="item.membershipId"
+          >{{ item.displayName }} ({{ item.email }})</mat-option
+        >
+      }
+    </mat-select>
+  </mat-form-field>
+}
+
+<p class="notice" role="status">{{ notice() }}</p>
+@if (actionError(); as message) {
+  <p class="error-message" role="alert">{{ message }}</p>
+}
+
+@if (membership(); as person) {
+  <section aria-labelledby="current-title">
+    <h2 #currentHeading id="current-title" tabindex="-1">
+      Roles asignados a {{ person.displayName }}
+    </h2>
+    @if (loading()) {
+      <p role="status">Cargando asignaciones…</p>
+    } @else if (loadError()) {
+      <p class="error-message" role="alert">{{ loadError() }}</p>
+      <button mat-stroked-button type="button" (click)="loadAssignments()">Reintentar</button>
+    } @else {
+      <ul class="assignment-list">
+        @for (view of assignmentViews(); track view.assignment.assignmentId) {
+          <li>
+            <div class="assignment-header">
+              <div>
+                <strong>{{ view.roleName }}</strong>
+                <span class="scope">{{ view.scope }}</span>
+                @if (view.inactive) {
+                  <span class="inactive">Sin efecto: el rol ya no admite este ámbito.</span>
+                }
+              </div>
+              <button
+                mat-stroked-button
+                type="button"
+                [attr.aria-label]="'Revocar ' + view.roleName + ' en ' + view.scope"
+                [disabled]="saving()"
+                (click)="confirmRevoke(view.assignment, view.roleName, view.scope)"
+              >
+                Revocar
+              </button>
+            </div>
+            <details>
+              <summary>Permisos que otorga ({{ view.permissionKeys.length }})</summary>
+              <app-permission-summary
+                [permissionKeys]="view.permissionKeys"
+                [catalog]="context().permissions"
+              />
+            </details>
+          </li>
+        } @empty {
+          <li>Esta persona no tiene roles asignados.</li>
+        }
+      </ul>
+    }
+  </section>
+
+  <section aria-labelledby="grant-title">
+    <h2 id="grant-title">Asignar un rol</h2>
+    @if (roles().length === 0) {
+      <p>Primero crea un rol o clona una plantilla.</p>
+    } @else {
+      <form [formGroup]="form" (ngSubmit)="grant()" novalidate>
+        <mat-form-field appearance="outline">
+          <mat-label>Rol</mat-label>
+          <mat-select formControlName="roleId" required>
+            @for (role of roles(); track role.roleId) {
+              <mat-option [value]="role.roleId">{{ role.name }}</mat-option>
+            }
+          </mat-select>
+          <mat-error>Selecciona un rol.</mat-error>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Ámbito</mat-label>
+          <mat-select formControlName="scopeType" required>
+            @for (scope of allowedScopes(); track scope.type) {
+              <mat-option [value]="scope.type">{{ scope.label }}</mat-option>
+            }
+          </mat-select>
+          @if (allowedScopes().length === 0) {
+            <mat-hint>Selecciona primero un rol.</mat-hint>
+          }
+          <mat-error>Selecciona un ámbito.</mat-error>
+        </mat-form-field>
+
+        @if (scopeType() === 'Restaurant') {
+          <mat-form-field appearance="outline">
+            <mat-label>Restaurante</mat-label>
+            <mat-select formControlName="resourceId" required>
+              @for (restaurant of context().restaurants; track restaurant.restaurantId) {
+                <mat-option [value]="restaurant.restaurantId">{{ restaurant.name }}</mat-option>
+              }
+            </mat-select>
+            @if (context().restaurants.length === 0) {
+              <mat-hint>No hay restaurantes activos.</mat-hint>
+            }
+            <mat-error>Selecciona un restaurante.</mat-error>
+          </mat-form-field>
+        } @else if (scopeType() === 'Branch') {
+          <mat-form-field appearance="outline">
+            <mat-label>Sucursal</mat-label>
+            <mat-select formControlName="resourceId" required>
+              @for (group of branchGroups(); track group.restaurant.restaurantId) {
+                <mat-optgroup [label]="group.restaurant.name">
+                  @for (branch of group.branches; track branch.branchId) {
+                    <mat-option [value]="branch.branchId">{{ branch.name }}</mat-option>
+                  }
+                </mat-optgroup>
+              }
+            </mat-select>
+            @if (branchGroups().length === 0) {
+              <mat-hint>No hay sucursales activas.</mat-hint>
+            }
+            <mat-error>Selecciona una sucursal.</mat-error>
+          </mat-form-field>
+        }
+
+        <button mat-flat-button type="submit" [disabled]="saving()">
+          {{ saving() ? 'Guardando…' : 'Asignar rol' }}
+        </button>
+      </form>
+    }
+  </section>
+}

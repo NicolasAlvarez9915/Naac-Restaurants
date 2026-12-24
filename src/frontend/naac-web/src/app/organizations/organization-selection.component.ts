@@ -1,0 +1,73 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { Router, RouterLink } from '@angular/router';
+import { catchError, of, startWith, switchMap } from 'rxjs';
+import { AuthApiService, EffectivePermissionGrant } from '../auth/auth-api.service';
+import { SessionService } from '../auth/session.service';
+import { managementAccess } from '../organization-management/management.guard';
+import { ROLES_MANAGE_PERMISSION } from '../roles/role-admin.guard';
+
+@Component({
+  imports: [MatButtonModule, RouterLink],
+  selector: 'app-organization-selection',
+  styleUrl: './organization-selection.component.scss',
+  templateUrl: './organization-selection.component.html',
+})
+export class OrganizationSelectionComponent implements OnInit {
+  readonly session = inject(SessionService);
+  private readonly router = inject(Router);
+  readonly loading = signal(true);
+  readonly errorMessage = signal<string | null>(null);
+  private readonly api = inject(AuthApiService);
+  private readonly grants = toSignal(
+    toObservable(this.session.selectedOrganizationId).pipe(
+      switchMap((id) => {
+        if (!id) return of([]);
+        return this.api.getEffectivePermissions(id).pipe(
+          catchError((error: unknown) => {
+            if (!(error instanceof HttpErrorResponse && error.status === 403)) {
+              this.errorMessage.set('No se pudieron consultar los permisos. Actualiza la página.');
+            }
+            return of([]);
+          }),
+          startWith([]),
+        );
+      }),
+    ),
+    { initialValue: [] as EffectivePermissionGrant[] },
+  );
+  readonly canManageRoles = computed(() =>
+    this.grants().some(
+      (grant) =>
+        grant.permissionKey === ROLES_MANAGE_PERMISSION && grant.scopeType === 'Organization',
+    ),
+  );
+  readonly canManageOrganization = computed(() => managementAccess(this.grants()).allowed);
+
+  ngOnInit(): void {
+    this.session.loadOrganizations().subscribe({
+      next: () => this.loading.set(false),
+      error: (error: unknown) => {
+        this.loading.set(false);
+        this.errorMessage.set(
+          error instanceof HttpErrorResponse && error.status === 401
+            ? 'Tu sesión terminó. Inicia sesión nuevamente.'
+            : 'No se pudieron cargar tus organizaciones.',
+        );
+      },
+    });
+  }
+
+  selectOrganization(organizationId: string): void {
+    this.session.selectOrganization(organizationId);
+  }
+
+  logout(): void {
+    this.session.logout().subscribe({
+      next: () => void this.router.navigateByUrl('/login'),
+      error: () => this.errorMessage.set('No se pudo cerrar la sesión. Inténtalo nuevamente.'),
+    });
+  }
+}

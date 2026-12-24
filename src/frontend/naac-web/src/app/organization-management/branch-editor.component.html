@@ -1,0 +1,85 @@
+<h2>{{ branch() ? 'Editar sucursal' : 'Crear sucursal' }}</h2>
+<form [formGroup]="form" (ngSubmit)="submit()">
+  @if (branch(); as item) {
+    <p>Restaurante: {{ item.restaurantName }} · Ciudad actual: {{ item.cityName }}</p>
+    @if (!item.restaurantActive) {
+      <p>Activa el restaurante para poder activar la sucursal.</p>
+    }
+  } @else {
+    <mat-form-field appearance="outline">
+      <mat-label>Restaurante</mat-label>
+      <select matNativeControl formControlName="restaurantId" required>
+        <option value="">Selecciona un restaurante</option>
+        @for (parent of parents(); track parent.restaurantId) {
+          <option [value]="parent.restaurantId">{{ parent.name }}</option>
+        }
+      </select>
+      <mat-error>Selecciona un restaurante activo.</mat-error>
+    </mat-form-field>
+  }
+  <div class="fields">
+    <mat-form-field appearance="outline">
+      <mat-label>Nombre de la sucursal</mat-label>
+      <input matInput formControlName="name" required maxlength="120" />
+      <mat-error>Ingresa un nombre de hasta 120 caracteres.</mat-error>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Dirección</mat-label>
+      <input matInput formControlName="address" required maxlength="300" />
+      <mat-error>Ingresa la dirección (hasta 300 caracteres).</mat-error>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Zona horaria IANA (opcional)</mat-label>
+      <input matInput formControlName="timeZoneId" maxlength="64" placeholder="America/Bogota" />
+      <mat-hint>En blanco, hereda la zona de la organización.</mat-hint>
+      <mat-error>Máximo 64 caracteres.</mat-error>
+    </mat-form-field>
+    <mat-checkbox formControlName="isActive">Sucursal activa</mat-checkbox>
+    <mat-form-field appearance="outline">
+      <mat-label>Buscar ciudad</mat-label>
+      <input matInput [formControl]="search" maxlength="120" autocomplete="off" />
+      <mat-hint>Escribe al menos dos letras y elige una opción.</mat-hint>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Ciudad</mat-label>
+      <select matNativeControl formControlName="cityId" required>
+        <option value="">Selecciona una ciudad</option>
+        @if (branch(); as current) {
+          <option [value]="current.cityId">{{ current.cityName }} (actual)</option>
+        }
+        @for (city of cities(); track city.cityId) {
+          @if (city.cityId !== branch()?.cityId) {
+            <option [value]="city.cityId">{{ city.label }}</option>
+          }
+        }
+      </select>
+      <mat-error>Selecciona la ciudad.</mat-error>
+    </mat-form-field>
+    @if (moving) {
+      <mat-form-field appearance="outline">
+        <mat-label>Motivo de la mudanza</mat-label>
+        <textarea
+          matInput
+          formControlName="reason"
+          required
+          pattern="[\s\S]*\S[\s\S]*"
+          maxlength="500"
+        ></textarea>
+        <mat-error>Explica la mudanza (hasta 500 caracteres).</mat-error>
+      </mat-form-field>
+    }
+  </div>
+  @if (searchError()) {
+    <p role="alert">{{ searchError() }}</p>
+  } @else if (searching()) {
+    <p role="status">Buscando ciudades…</p>
+  } @else if (search.value.trim().length >= 2 && !cities().length) {
+    <p role="status">No se encontraron ciudades activas.</p>
+  }
+  <button mat-flat-button type="submit" [disabled]="saving()">
+    {{ saving() ? 'Guardando…' : 'Guardar sucursal' }}
+  </button>
+  <button mat-button type="button" [disabled]="saving()" (click)="cancelled.emit()">
+    Cancelar
+  </button>
+</form>
