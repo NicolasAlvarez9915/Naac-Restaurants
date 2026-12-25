@@ -55,7 +55,46 @@ public sealed class TenantRowLevelSecurityTests(TenantFixture fixture)
             1,
             "INSERT dbo.OrganizationAuditEvent (AuditEventId, OrganizationId, ActionCode, SubjectType, SubjectId) "
                 + "VALUES (@id, @org, 'test.new', 'OrganizationRole', @role)",
-            "UPDATE dbo.OrganizationAuditEvent SET OrganizationId = @org WHERE AuditEventId = @id")
+            "UPDATE dbo.OrganizationAuditEvent SET OrganizationId = @org WHERE AuditEventId = @id"),
+        ["Category"] = new(1,
+            "INSERT dbo.Category (CategoryId, OrganizationId, RestaurantId, Name) VALUES (@id, @org, @restaurant, 'New')",
+            "UPDATE dbo.Category SET OrganizationId=@org, RestaurantId=@restaurant WHERE CategoryId=@id"),
+        ["Product"] = new(2,
+            "INSERT dbo.Product (ProductId, OrganizationId, RestaurantId, CategoryId, Name) VALUES (@id, @org, @restaurant, @category, 'New')",
+            "UPDATE dbo.Product SET OrganizationId=@org, RestaurantId=@restaurant, CategoryId=@category WHERE ProductId=@id"),
+        ["ProductVariant"] = new(1,
+            "INSERT dbo.ProductVariant (ProductVariantId, OrganizationId, RestaurantId, ProductId, Name, Status) "
+                + "VALUES (@id, @org, @restaurant, @product, 'New', 1)",
+            "UPDATE dbo.ProductVariant SET OrganizationId=@org, RestaurantId=@restaurant, ProductId=@product WHERE ProductVariantId=@id"),
+        ["ModifierGroup"] = new(1,
+            "INSERT dbo.ModifierGroup (ModifierGroupId, OrganizationId, RestaurantId, Name, CreatedAtUtc, UpdatedAtUtc) "
+                + "VALUES (@id, @org, @restaurant, 'New', SYSUTCDATETIME(), SYSUTCDATETIME())",
+            "UPDATE dbo.ModifierGroup SET OrganizationId=@org, RestaurantId=@restaurant WHERE ModifierGroupId=@id"),
+        ["ModifierOption"] = new(1,
+            "INSERT dbo.ModifierOption (ModifierOptionId, OrganizationId, RestaurantId, ModifierGroupId, Name, CreatedAtUtc, UpdatedAtUtc) "
+                + "VALUES (@id, @org, @restaurant, @group, 'New', SYSUTCDATETIME(), SYSUTCDATETIME())",
+            "UPDATE dbo.ModifierOption SET OrganizationId=@org, RestaurantId=@restaurant, ModifierGroupId=@group WHERE ModifierOptionId=@id"),
+        ["ProductModifierGroup"] = new(1,
+            "INSERT dbo.ProductModifierGroup (OrganizationId, RestaurantId, ProductId, ModifierGroupId, DisplayOrder) "
+                + "VALUES (@org, @restaurant, @spare, @group, 7)",
+            "UPDATE dbo.ProductModifierGroup SET OrganizationId=@org, RestaurantId=@restaurant, ProductId=@spare, ModifierGroupId=@group "
+                + "WHERE DisplayOrder=7"),
+        ["BranchProduct"] = new(1,
+            "INSERT dbo.BranchProduct (BranchProductId, OrganizationId, RestaurantId, BranchId, ProductId, UpdatedAtUtc) "
+                + "VALUES (@id, @org, @restaurant, @branch, @spare, SYSUTCDATETIME())",
+            "UPDATE dbo.BranchProduct SET OrganizationId=@org, RestaurantId=@restaurant, BranchId=@branch, ProductId=@spare "
+                + "WHERE BranchProductId=@id"),
+        ["BranchPrice"] = new(1,
+            "INSERT dbo.BranchPrice (BranchPriceId, OrganizationId, RestaurantId, BranchId, ProductId, Amount, ValidFromUtc) "
+                + "VALUES (@id, @org, @restaurant, @branch, @product, 100, SYSUTCDATETIME())",
+            "UPDATE dbo.BranchPrice SET OrganizationId=@org, RestaurantId=@restaurant, BranchId=@branch, ProductId=@product "
+                + "WHERE BranchPriceId=@id"),
+        ["BranchModifierOptionPrice"] = new(1,
+            "INSERT dbo.BranchModifierOptionPrice (BranchModifierOptionPriceId, OrganizationId, RestaurantId, BranchId, ProductId, "
+                + "ModifierGroupId, ModifierOptionId, Amount, ValidFromUtc, ValidToUtc) "
+                + "VALUES (@id, @org, @restaurant, @branch, @product, @group, @option, 0, '20200101', '20200201')",
+            "UPDATE dbo.BranchModifierOptionPrice SET OrganizationId=@org, RestaurantId=@restaurant, BranchId=@branch, "
+                + "ProductId=@product, ModifierGroupId=@group, ModifierOptionId=@option WHERE BranchModifierOptionPriceId=@id")
     };
 
     public static TheoryData<string> TableNames => new(Tables.Keys);
@@ -82,6 +121,16 @@ public sealed class TenantRowLevelSecurityTests(TenantFixture fixture)
         // Organization is the control table behind the selector. A new name here means a tenant
         // table was added without RLS.
         Assert.Equal(["Organization"], unprotected);
+        var covered = await scope.Db.Database.SqlQueryRaw<string>(
+            """
+            SELECT OBJECT_NAME(p.target_object_id) AS Value FROM sys.security_predicates p
+            JOIN sys.security_policies s ON s.object_id = p.object_id
+            WHERE s.is_enabled = 1 AND s.object_id = OBJECT_ID(N'Security.TenantIsolationPolicy')
+            """).ToListAsync();
+        Assert.Equal(107, covered.Count);
+        Assert.Equal(
+            Tables.Keys.Concat(InventorySqlTests.TenantTables).Concat(OrderSqlTests.TenantTables).Order(),
+            covered.Distinct().Order());
     }
 
     [Theory]
@@ -358,6 +407,11 @@ public sealed class TenantRowLevelSecurityTests(TenantFixture fixture)
         new SqlParameter("@org", tenant.OrganizationId),
         new SqlParameter("@restaurant", tenant.RestaurantId),
         new SqlParameter("@branch", tenant.BranchId),
+        new SqlParameter("@category", tenant.CategoryId),
+        new SqlParameter("@product", tenant.ProductId),
+        new SqlParameter("@spare", tenant.SpareProductId),
+        new SqlParameter("@group", tenant.GroupId),
+        new SqlParameter("@option", tenant.OptionId),
         new SqlParameter("@role", tenant.RoleId),
         new SqlParameter("@membership", tenant.OtherMembershipId),
         new SqlParameter("@city", fixture.CityId),

@@ -6,6 +6,8 @@ import { Router, RouterLink } from '@angular/router';
 import { catchError, of, startWith, switchMap } from 'rxjs';
 import { AuthApiService, EffectivePermissionGrant } from '../auth/auth-api.service';
 import { SessionService } from '../auth/session.service';
+import { hasCatalogAccess } from '../catalog/catalog.guard';
+import { hasInventoryAccess } from '../inventory/inventory.guard';
 import { managementAccess } from '../organization-management/management.guard';
 import { ROLES_MANAGE_PERMISSION } from '../roles/role-admin.guard';
 
@@ -45,6 +47,8 @@ export class OrganizationSelectionComponent implements OnInit {
     ),
   );
   readonly canManageOrganization = computed(() => managementAccess(this.grants()).allowed);
+  readonly canUseCatalog = computed(() => hasCatalogAccess(this.grants()));
+  readonly canUseInventory = computed(() => hasInventoryAccess(this.grants()));
 
   ngOnInit(): void {
     this.session.loadOrganizations().subscribe({

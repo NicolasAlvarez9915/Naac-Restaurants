@@ -1,0 +1,226 @@
+<h2>Definiciones del restaurante</h2>
+@if (request.busy()) {
+  <p role="status">Procesando…</p>
+}
+@if (request.notice()) {
+  <p role="status">{{ request.notice() }}</p>
+}
+@if (request.error()) {
+  <p role="alert">{{ request.error() }}</p>
+  @if (!editor() && !rule()) {
+    <button mat-button (click)="load()">Reintentar</button>
+  }
+}
+<fieldset [disabled]="request.busy()">
+  @if (editor(); as e) {
+    <form #form="ngForm" (ngSubmit)="form.valid && save(e)">
+      <h3>{{ e.kind }} · {{ e.id ? 'Editar' : 'Crear' }}</h3>
+      @if (e.kind === 'Producto') {
+        <label
+          >Categoría
+          <select name="category" required [(ngModel)]="e.categoryId">
+            <option value="">Elige una categoría activa</option>
+            @for (c of categories(); track c.categoryId) {
+              @if (c.isActive || c.categoryId === e.categoryId) {
+                <option [value]="c.categoryId">
+                  {{ c.name }}{{ c.isActive ? '' : ' (inactiva)' }}
+                </option>
+              }
+            }
+          </select>
+        </label>
+      }
+      <div class="fields">
+        <label
+          >Nombre<input
+            name="name"
+            required
+            [(ngModel)]="e.name"
+            [maxlength]="e.kind === 'Producto' ? 160 : e.kind === 'Variante' ? 100 : 120"
+        /></label>
+        <label
+          >Orden<input type="number" min="0" required name="order" [(ngModel)]="e.displayOrder"
+        /></label>
+      </div>
+      @if (e.kind !== 'Variante' && e.kind !== 'Opción') {
+        <label
+          >Descripción<textarea
+            name="description"
+            [(ngModel)]="e.description"
+            [maxlength]="e.kind === 'Producto' ? 1000 : 300"
+          ></textarea>
+        </label>
+      }
+      @if (e.kind === 'Variante') {
+        <p>
+          Puedes guardar una variante inactiva y preparar sus precios antes de activarla. La primera
+          activación cierra el precio base en todas las sucursales.
+        </p>
+      }
+      <label
+        ><input type="checkbox" name="active" [(ngModel)]="e.isActive" /> En uso (activo)</label
+      >
+      <div class="actions">
+        <button mat-flat-button [disabled]="form.invalid || request.busy()">Guardar</button>
+        <button mat-button type="button" (click)="reset()">Cancelar</button>
+      </div>
+    </form>
+  } @else if (rule(); as r) {
+    <form #form="ngForm" (ngSubmit)="form.valid && saveRule(r)">
+      <h3>Asociar grupo a {{ product()?.name }}</h3>
+      <label
+        >Grupo
+        <select
+          name="group"
+          required
+          [ngModel]="r.modifierGroupId"
+          (ngModelChange)="selectRule($event)"
+        >
+          <option value="">Elige un grupo</option>
+          @for (g of groups(); track g.modifierGroupId) {
+            <option [value]="g.modifierGroupId">
+              {{ g.name }} {{ g.isActive ? '' : '(inactivo)' }}
+            </option>
+          }
+        </select>
+      </label>
+      <div class="fields">
+        <label
+          >Mínimo<input
+            type="number"
+            name="min"
+            required
+            min="0"
+            max="100"
+            [(ngModel)]="r.minimumSelections"
+        /></label>
+        <label
+          >Máximo<input
+            type="number"
+            name="max"
+            required
+            min="1"
+            max="100"
+            [(ngModel)]="r.maximumSelections"
+        /></label>
+        <label
+          >Orden<input type="number" name="order" required min="0" [(ngModel)]="r.displayOrder"
+        /></label>
+      </div>
+      <button mat-flat-button [disabled]="form.invalid || request.busy()">Guardar regla</button>
+      <button mat-button type="button" (click)="reset()">Cancelar</button>
+    </form>
+  } @else if (product(); as p) {
+    <button mat-button (click)="back()">Volver a productos</button>
+    <h3>{{ p.name }} · Variantes</h3>
+    <p>
+      La primera variante activa cierra el precio base. Para volver a base, despublica en todas las
+      sucursales, inactiva las variantes y guarda un precio base antes de publicar.
+    </p>
+    <button mat-flat-button (click)="edit('Variante')">Crear variante</button>
+    @for (v of variants(); track v.productVariantId) {
+      <article>
+        {{ v.name }} · {{ v.isActive ? 'Activa' : 'Inactiva' }}
+        <button mat-button (click)="edit('Variante', v, v.productVariantId)">Editar</button>
+      </article>
+    } @empty {
+      <p>Sin variantes.</p>
+    }
+    <h3>Grupos asociados</h3>
+    <button mat-flat-button (click)="selectRule('')" [disabled]="!groups().length">
+      Asociar grupo
+    </button>
+    @for (r of rules(); track r.modifierGroupId) {
+      <article>
+        {{ groupName(r.modifierGroupId) }} · Selecciones: {{ r.minimumSelections }} a
+        {{ r.maximumSelections }} · Orden {{ r.displayOrder }}
+        <button mat-button (click)="selectRule(r.modifierGroupId)">Editar regla</button>
+      </article>
+    } @empty {
+      <p>Sin grupos asociados.</p>
+    }
+  } @else if (group(); as g) {
+    <button mat-button (click)="back()">Volver a grupos</button>
+    <h3>{{ g.name }} · Opciones</h3>
+    <button mat-flat-button (click)="edit('Opción')">Crear opción</button>
+    @for (o of options(); track o.modifierOptionId) {
+      <article>
+        {{ o.name }} · {{ o.isActive ? 'Activa' : 'Inactiva' }}
+        <button mat-button (click)="edit('Opción', o, o.modifierOptionId)">Editar</button>
+      </article>
+    } @empty {
+      <p>Sin opciones.</p>
+    }
+  } @else {
+    <nav aria-label="Definiciones">
+      @for (t of tabs; track t) {
+        <button mat-button [attr.aria-pressed]="tab() === t" (click)="reset(); tab.set(t)">
+          {{ t === 'Categoría' ? 'Categorías' : t === 'Grupo' ? 'Grupos y opciones' : 'Productos' }}
+        </button>
+      }
+    </nav>
+    @if (tab() === 'Producto') {
+      <div class="fields">
+        <label
+          >Categoría<select
+            [ngModel]="categoryFilter"
+            (ngModelChange)="categoryFilter = $event; load()"
+          >
+            <option value="">Todas</option>
+            @for (c of categories(); track c.categoryId) {
+              <option [value]="c.categoryId">{{ c.name }}</option>
+            }
+          </select></label
+        >
+        <label
+          >Estado<select [ngModel]="statusFilter" (ngModelChange)="statusFilter = $event; load()">
+            <option value="">Todos</option>
+            <option value="true">Activos</option>
+            <option value="false">Inactivos</option>
+          </select></label
+        >
+      </div>
+    }
+    <button mat-flat-button (click)="edit(tab())">Crear {{ tab().toLowerCase() }}</button>
+    @switch (tab()) {
+      @case ('Categoría') {
+        @for (c of categories(); track c.categoryId) {
+          <article>
+            <strong>{{ c.name }}</strong> · {{ c.isActive ? 'Activa' : 'Inactiva' }} · Orden
+            {{ c.displayOrder }}
+            <button mat-button (click)="edit('Categoría', c, c.categoryId)">Editar</button>
+            <p>{{ c.description }}</p>
+          </article>
+        } @empty {
+          <p>Sin categorías.</p>
+        }
+      }
+      @case ('Producto') {
+        @for (item of products(); track item.productId) {
+          <article>
+            <strong>{{ item.name }}</strong> · {{ categoryName(item.categoryId) }} ·
+            {{ item.isActive ? 'Activo' : 'Inactivo' }}
+            <small>{{ item.description }} · {{ item.productId }}</small>
+            <button mat-button (click)="edit('Producto', item, item.productId)">Editar</button>
+            <button mat-button (click)="reset(); product.set(item); load()">
+              Variantes y grupos
+            </button>
+          </article>
+        } @empty {
+          <p>Sin productos para estos filtros.</p>
+        }
+      }
+      @case ('Grupo') {
+        @for (item of groups(); track item.modifierGroupId) {
+          <article>
+            <strong>{{ item.name }}</strong> · {{ item.isActive ? 'Activo' : 'Inactivo' }}
+            <button mat-button (click)="edit('Grupo', item, item.modifierGroupId)">Editar</button>
+            <button mat-button (click)="reset(); group.set(item); load()">Opciones</button>
+          </article>
+        } @empty {
+          <p>Sin grupos de modificadores.</p>
+        }
+      }
+    }
+  }
+</fieldset>

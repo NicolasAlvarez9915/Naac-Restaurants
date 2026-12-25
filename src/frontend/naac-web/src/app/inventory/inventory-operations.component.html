@@ -1,0 +1,165 @@
+@if (branch().canReadInventory) {
+  <section aria-labelledby="inventory-balances-heading">
+    <h3 id="inventory-balances-heading">Saldos</h3>
+    @if (balancesRequest.busy()) {
+      <p role="status">Cargando saldos…</p>
+    }
+    @if (balancesRequest.error()) {
+      <p role="alert">{{ balancesRequest.error() }}</p>
+      <button mat-button (click)="loadBalances()">Reintentar saldos</button>
+    }
+    @for (balance of balances; track balance.inventoryItemId) {
+      <article>
+        <h4>{{ balance.name }}</h4>
+        <p>Físico: {{ balance.onHandBaseQuantity }} {{ balance.baseUnit.symbol }}</p>
+        <p>Disponible: {{ balance.availableBaseQuantity }} {{ balance.baseUnit.symbol }}</p>
+        <button mat-button (click)="openLedger(balance.inventoryItemId)">Ver movimientos</button>
+      </article>
+    } @empty {
+      @if (!balancesRequest.busy() && !balancesRequest.error()) {
+        <p>No hay artículos con saldo para esta sucursal.</p>
+      }
+    }
+  </section>
+
+  @if (selectedLedgerItemId) {
+    <section aria-labelledby="inventory-ledger-heading">
+      <h3 id="inventory-ledger-heading">Movimientos · {{ selectedLedgerItemName }}</h3>
+      @if (ledgerRequest.busy()) {
+        <p role="status">Cargando movimientos…</p>
+      }
+      @if (ledgerRequest.error()) {
+        <p role="alert">{{ ledgerRequest.error() }}</p>
+        <button mat-button (click)="nextCursor ? nextPage() : openLedger(selectedLedgerItemId)">
+          Reintentar movimientos
+        </button>
+      }
+      @for (movement of ledger; track movement.inventoryMovementId) {
+        <article>
+          <h4>
+            {{ label(movement.movementType) }} ·
+            {{ movement.direction === 'Inbound' ? 'Entrada' : 'Salida' }}
+          </h4>
+          <p>
+            Ingresada: {{ movement.enteredQuantity }}
+            {{ unitLabel(movement.enteredUnitOfMeasureId) }} · Base: {{ movement.baseQuantity }}
+          </p>
+          <p>
+            Fecha/hora local: {{ localDate(movement.occurredAtUtc) }} · UTC:
+            {{ movement.occurredAtUtc }}
+          </p>
+          <p>
+            Motivo: {{ movement.reasonCode
+            }}{{ movement.reasonText ? ' · ' + movement.reasonText : '' }}
+          </p>
+          @if (transferReference(movement); as transferLineId) {
+            <p>Transferencia relacionada (línea): {{ transferLineId }}</p>
+          }
+        </article>
+      } @empty {
+        @if (!ledgerRequest.busy() && !ledgerRequest.error()) {
+          <p>No hay movimientos registrados para este artículo.</p>
+        }
+      }
+      @if (nextCursor) {
+        <button mat-button [disabled]="ledgerRequest.busy()" (click)="nextPage()">
+          Siguiente página
+        </button>
+      }
+    </section>
+  }
+}
+
+@if (branch().canRecordMovements) {
+  <section aria-labelledby="manual-movement-heading">
+    <h3 id="manual-movement-heading">Registrar movimiento manual</h3>
+    @if (request.notice()) {
+      <p role="status">{{ request.notice() }}</p>
+    }
+    @if (request.error()) {
+      <p role="alert">{{ request.error() }}</p>
+    }
+    @if (!branch().recordableItems.length) {
+      <p>No hay artículos activos con unidades válidas para registrar movimientos.</p>
+    } @else {
+      <div class="fields">
+        <label
+          >Artículo
+          <select
+            name="movementItem"
+            [disabled]="request.busy()"
+            [ngModel]="itemId"
+            (ngModelChange)="chooseItem($event)"
+          >
+            <option value="">Selecciona un artículo</option>
+            @for (item of branch().recordableItems; track item.inventoryItemId) {
+              <option [value]="item.inventoryItemId">{{ item.name }}</option>
+            }
+          </select>
+        </label>
+        <label
+          >Tipo
+          <select
+            name="movementType"
+            [disabled]="request.busy()"
+            [ngModel]="movementType"
+            (ngModelChange)="chooseType($event)"
+          >
+            @for (type of typeOptions; track type) {
+              <option [value]="type">{{ label(type) }}</option>
+            }
+          </select>
+        </label>
+        @if (selectedItem) {
+          <label
+            >Unidad
+            <select name="movementUnit" [disabled]="request.busy()" [(ngModel)]="unitId">
+              @for (unit of selectedItem.units; track unit.unitOfMeasureId) {
+                <option [value]="unit.unitOfMeasureId">
+                  {{ unit.name }} · {{ unit.symbol }} ({{ unit.code }})
+                </option>
+              }
+            </select>
+          </label>
+        }
+        <label
+          >Cantidad
+          <input
+            name="movementQuantity"
+            [disabled]="request.busy()"
+            inputmode="decimal"
+            autocomplete="off"
+            [ngModel]="quantity"
+            (ngModelChange)="quantity = $event"
+            aria-describedby="movement-quantity-help"
+          />
+          <small id="movement-quantity-help">Mayor que cero, hasta seis decimales.</small>
+        </label>
+        @if (flexibleDirection) {
+          <label
+            >Dirección
+            <select name="movementDirection" [disabled]="request.busy()" [(ngModel)]="direction">
+              <option value="Inbound">Entrada</option>
+              <option value="Outbound">Salida</option>
+            </select>
+          </label>
+        } @else {
+          <p>Dirección: {{ direction === 'Inbound' ? 'Entrada' : 'Salida' }}</p>
+        }
+        <label
+          >Detalle del motivo{{ needsReasonText ? ' (obligatorio)' : '' }}
+          <textarea
+            name="movementReason"
+            [disabled]="request.busy()"
+            maxlength="500"
+            [ngModel]="reasonText"
+            (ngModelChange)="reasonText = $event"
+          ></textarea>
+        </label>
+      </div>
+      <button mat-flat-button [disabled]="!valid() || request.busy()" (click)="submit()">
+        {{ request.error() && attemptKey ? 'Reintentar registro' : 'Registrar movimiento' }}
+      </button>
+    }
+  </section>
+}

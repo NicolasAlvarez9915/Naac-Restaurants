@@ -1,0 +1,167 @@
+@if (request.busy()) {
+  <p role="status">{{ request.saving() ? 'Guardando…' : 'Cargando producto…' }}</p>
+} @else if (request.notice()) {
+  <p role="status">{{ request.notice() }}</p>
+}
+@if (request.error()) {
+  <p role="alert">{{ request.error() }}</p>
+  <button mat-button (click)="reload()">Recargar estado</button>
+}
+@if (tracking; as current) {
+  <fieldset [disabled]="request.busy()">
+    <p>
+      Seguimiento actual: <strong>{{ modes[current.trackingMode] }}</strong>
+      @if (current.directInventoryItemId) {
+        · {{ item(current.directInventoryItemId)?.name ?? 'Artículo no disponible' }}
+      }
+    </p>
+    <form (ngSubmit)="saveTracking()">
+      <label
+        >Modo<select name="mode" [(ngModel)]="mode">
+          <option value="NotTracked">Sin seguimiento</option>
+          <option value="DirectStock">Existencia directa</option>
+          <option value="RecipeTracked" [disabled]="!active">Por receta</option>
+        </select></label
+      >
+      @if (mode === 'DirectStock') {
+        <label
+          >Producto terminado de conteo<select name="direct" [(ngModel)]="directId">
+            <option value="">Selecciona un artículo</option>
+            @for (option of directOptions; track option.inventoryItemId) {
+              <option [value]="option.inventoryItemId">
+                {{ option.name }} · {{ option.baseUnit.code }}
+              </option>
+            }
+          </select></label
+        >
+        @if (!directOptions.length) {
+          <p>No hay productos terminados de conteo disponibles.</p>
+        }
+      }
+      @if (!active) {
+        <small>Para usar seguimiento por receta, activa una versión completa.</small>
+      }
+      <button type="submit" mat-flat-button [disabled]="!validTracking()">
+        Guardar seguimiento
+      </button>
+    </form>
+    <h3>Versiones de receta</h3>
+    <p>
+      Para cambiar una receta activa crea un borrador. Al activarlo, la versión anterior quedará
+      inactiva.
+    </p>
+    <form (ngSubmit)="create()">
+      <label
+        >Nombre del borrador<input name="name" maxlength="160" required [(ngModel)]="name"
+      /></label>
+      <button type="submit" mat-flat-button [disabled]="!name.trim()">Crear borrador</button>
+    </form>
+    <div class="actions">
+      @for (r of recipes; track r.inventoryRecipeId) {
+        <button
+          mat-button
+          [attr.aria-pressed]="selected?.inventoryRecipeId === r.inventoryRecipeId"
+          (click)="open(r.inventoryRecipeId)"
+        >
+          v{{ r.versionNumber }} · {{ r.name }} · {{ statuses[r.status] }}
+        </button>
+      } @empty {
+        <p>No hay versiones de receta.</p>
+      }
+    </div>
+    @if (selected; as recipe) {
+      <article>
+        <h3>{{ recipe.name }} · v{{ recipe.versionNumber }} · {{ statuses[recipe.status] }}</h3>
+        @if (recipe.status === 'Draft') {
+          @if (!items().length) {
+            <p>No hay artículos activos con unidad base disponible.</p>
+          }
+          @for (line of lines; track line; let index = $index) {
+            <fieldset>
+              <legend>Línea {{ index + 1 }}</legend>
+              <div class="fields">
+                <label
+                  >Artículo<select
+                    [ngModel]="line.inventoryItemId"
+                    (ngModelChange)="choose(line, $event)"
+                  >
+                    <option value="">Selecciona un artículo</option>
+                    @for (i of items(); track i.inventoryItemId) {
+                      <option [value]="i.inventoryItemId">{{ i.name }}</option>
+                    }
+                  </select>
+                  @if (!item(line.inventoryItemId)) {
+                    <small role="alert">Elige un artículo activo.</small>
+                  }
+                </label>
+                <label
+                  >Unidad<select [(ngModel)]="line.unitOfMeasureId" (ngModelChange)="dirty = true">
+                    @for (u of item(line.inventoryItemId)?.units; track u.unitOfMeasureId) {
+                      <option [value]="u.unitOfMeasureId">
+                        {{ u.code }} · {{ u.baseQuantityPerUnit }}
+                        {{ item(line.inventoryItemId)?.baseUnit?.code }}
+                      </option>
+                    }
+                  </select>
+                  @if (!unit(line)) {
+                    <small role="alert">Elige una unidad válida.</small>
+                  } @else if (duplicate(line)) {
+                    <small role="alert">Artículo y unidad repetidos.</small>
+                  }
+                </label>
+                <label
+                  >Cantidad<input
+                    inputmode="decimal"
+                    [(ngModel)]="line.quantity"
+                    (ngModelChange)="dirty = true"
+                  />
+                  @if (!positive(line.quantity)) {
+                    <small role="alert">Cantidad positiva, hasta 13 enteros y 6 decimales.</small>
+                  }
+                </label>
+                <label
+                  >Orden<input
+                    type="number"
+                    min="0"
+                    step="1"
+                    [(ngModel)]="line.displayOrder"
+                    (ngModelChange)="dirty = true"
+                  />
+                  @if (!validOrder(line.displayOrder)) {
+                    <small role="alert">Usa un entero entre 0 y 2147483647.</small>
+                  }
+                </label>
+              </div>
+              <button mat-button (click)="lines.splice(index, 1); dirty = true">
+                Quitar línea
+              </button>
+            </fieldset>
+          } @empty {
+            <p>El borrador aún no tiene líneas.</p>
+          }
+          <div class="actions">
+            <button mat-button [disabled]="!items().length" (click)="add()">Añadir línea</button>
+            <button mat-flat-button [disabled]="!dirty || !validLines()" (click)="saveLines()">
+              Guardar líneas
+            </button>
+            <button
+              mat-button
+              [disabled]="dirty || !lines.length || !validLines()"
+              (click)="activate()"
+            >
+              Activar versión
+            </button>
+          </div>
+        } @else {
+          @for (line of lines; track line) {
+            <p>
+              {{ line.displayOrder }} ·
+              {{ item(line.inventoryItemId)?.name ?? 'Artículo no disponible' }} ·
+              {{ line.quantity }} {{ unit(line)?.code ?? 'Unidad no disponible' }}
+            </p>
+          }
+        }
+      </article>
+    }
+  </fieldset>
+}

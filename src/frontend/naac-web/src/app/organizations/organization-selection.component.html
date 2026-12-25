@@ -36,8 +36,14 @@
         </button>
       }
     </section>
-    @if (canManageRoles() || canManageOrganization()) {
+    @if (canManageRoles() || canManageOrganization() || canUseCatalog() || canUseInventory()) {
       <nav class="organization-actions" aria-label="Administración de la organización">
+        @if (canUseInventory()) {
+          <a mat-flat-button routerLink="/organizations/inventory">Inventario</a>
+        }
+        @if (canUseCatalog()) {
+          <a mat-flat-button routerLink="/organizations/catalog">Catálogo</a>
+        }
         @if (canManageOrganization()) {
           <a mat-flat-button routerLink="/organizations/management">Administrar organización</a>
         }

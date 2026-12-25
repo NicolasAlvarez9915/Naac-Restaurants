@@ -24,10 +24,18 @@ public sealed record SeededTenant(
     Guid BranchId,
     Guid RoleId,
     Guid AdministratorMembershipId,
-    Guid OtherMembershipId);
+    Guid OtherMembershipId)
+{
+    public Guid CategoryId { get; } = Guid.NewGuid();
+    public Guid ProductId { get; } = Guid.NewGuid();
+    public Guid SpareProductId { get; } = Guid.NewGuid();
+    public Guid VariantId { get; } = Guid.NewGuid();
+    public Guid GroupId { get; } = Guid.NewGuid();
+    public Guid OptionId { get; } = Guid.NewGuid();
+}
 
 /// <summary>
-/// Two organizations with one row per tenant table and two memberships each. One user administers
+/// Two organizations with two products and two memberships each. One user administers
 /// both; every row is inserted through the interceptor with its organization's context.
 /// </summary>
 public sealed class TenantFixture : IAsyncLifetime
@@ -168,13 +176,60 @@ public sealed class TenantFixture : IAsyncLifetime
                 SubjectId = role.RoleId
             });
         await scope.Db.SaveChangesAsync();
-        return new SeededTenant(
+        var tenant = new SeededTenant(
             organizationId,
             restaurant.RestaurantId,
             branch.BranchId,
             role.RoleId,
             administrator.MembershipId,
             other.MembershipId);
+        await SeedCatalogAsync(scope.Db, tenant);
+        return tenant;
+    }
+
+    private static async Task SeedCatalogAsync(NaacDbContext db, SeededTenant tenant)
+    {
+        var now = DateTime.UtcNow;
+        ICatalogEntry[] entries =
+        [
+            new Category { CategoryId = tenant.CategoryId, Name = "Lunch" },
+            new Product { ProductId = tenant.ProductId, CategoryId = tenant.CategoryId, Name = "Soup" },
+            new Product { ProductId = tenant.SpareProductId, CategoryId = tenant.CategoryId, Name = "Soup" },
+            new ProductVariant
+            {
+                ProductVariantId = tenant.VariantId, ProductId = tenant.ProductId,
+                Name = "Large", Status = CatalogStatus.Active
+            },
+            new ModifierGroup
+            {
+                ModifierGroupId = tenant.GroupId, Name = "Sides", CreatedAtUtc = now, UpdatedAtUtc = now
+            },
+            new ModifierOption
+            {
+                ModifierGroupId = tenant.GroupId, ModifierOptionId = tenant.OptionId,
+                Name = "Bread", CreatedAtUtc = now, UpdatedAtUtc = now
+            },
+            new ProductModifierGroup { ProductId = tenant.ProductId, ModifierGroupId = tenant.GroupId },
+            new BranchProduct { BranchId = tenant.BranchId, ProductId = tenant.ProductId, UpdatedAtUtc = now },
+            new BranchPrice
+            {
+                BranchId = tenant.BranchId, ProductId = tenant.ProductId,
+                ProductVariantId = tenant.VariantId, Amount = 12000.50m, ValidFromUtc = now
+            },
+            new BranchModifierOptionPrice
+            {
+                BranchId = tenant.BranchId, ProductId = tenant.ProductId, ModifierGroupId = tenant.GroupId,
+                ModifierOptionId = tenant.OptionId, Amount = 0, ValidFromUtc = now
+            }
+        ];
+        foreach (var entry in entries)
+        {
+            entry.OrganizationId = tenant.OrganizationId;
+            entry.RestaurantId = tenant.RestaurantId;
+            db.Add(entry);
+        }
+
+        await db.SaveChangesAsync();
     }
 
     private static Organization NewOrganization(string name) => new()

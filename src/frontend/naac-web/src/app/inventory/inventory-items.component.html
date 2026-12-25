@@ -1,0 +1,121 @@
+<h2>Artículos y unidades</h2>
+@if (context().canManageItems) {
+  @if (!context().canReadItems) {
+    <p>Puedes crear artículos, pero no tienes permiso de lectura para listarlos.</p>
+  }
+  @if (!context().units.length) {
+    <p>No hay unidades activas disponibles.</p>
+  }
+  @if (!editing) {
+    <button mat-flat-button [disabled]="!context().units.length" (click)="edit()">
+      Nuevo artículo
+    </button>
+  } @else {
+    <form (ngSubmit)="save()">
+      @if (editing === 'item') {
+        <h3>{{ item ? 'Editar artículo' : 'Nuevo artículo' }}</h3>
+        <div class="fields">
+          <label>Nombre<input name="name" required maxlength="160" [(ngModel)]="name" /></label>
+          <label
+            >Tipo<select name="kind" [(ngModel)]="kind">
+              <option value="Ingredient">Ingrediente</option>
+              <option value="FinishedGood">Producto terminado</option>
+              <option value="Supply">Suministro</option>
+            </select></label
+          >
+          <label
+            >Unidad base<select name="base" required [(ngModel)]="unitId">
+              <option value="">Selecciona una unidad</option>
+              @if (item && !item.baseUnit.isActive) {
+                <option [value]="item.baseUnitOfMeasureId">
+                  {{ item.baseUnit.name }} ({{ item.baseUnit.code }} · {{ item.baseUnit.dimension }}) · Inactiva
+                </option>
+              }
+              @for (u of context().units; track u.unitOfMeasureId) {
+                <option [value]="u.unitOfMeasureId">
+                  {{ u.name }} ({{ u.code }} · {{ u.dimension }})
+                </option>
+              }
+            </select></label
+          >
+        </div>
+        @if (keepsInactiveBase && active) {
+          <p role="alert">
+            La unidad base está inactiva. Desmarca «Activo» o selecciona una unidad activa para guardar.
+          </p>
+        }
+        <label
+          >Descripción<textarea
+            name="description"
+            maxlength="500"
+            [(ngModel)]="description"
+          ></textarea>
+        </label>
+      } @else if (item) {
+        <h3>Conversión · {{ item.name }}</h3>
+        <p>Base: {{ item.baseUnit.code }} · {{ item.baseUnit.dimension }}</p>
+        @if (conversion) {
+          <strong>{{ conversion.name }} ({{ conversion.code }})</strong>
+        } @else {
+          <label
+            >Unidad alternativa<select name="unit" [(ngModel)]="unitId">
+              <option value="">Selecciona una unidad</option>
+              @for (u of alternatives(item); track u.unitOfMeasureId) {
+                <option [value]="u.unitOfMeasureId">{{ u.name }} ({{ u.code }})</option>
+              }
+            </select></label
+          >
+        }
+        <label
+          >Factor en {{ item.baseUnit.code }} por unidad alternativa
+          <input name="factor" inputmode="decimal" required [(ngModel)]="factor" />
+        </label>
+        @if (!valid() && unitId) {
+          <p role="alert">Usa un factor positivo con hasta 10 enteros y 6 decimales.</p>
+        }
+      }
+      @if (editing === 'item' ? item : conversion) {
+        <label><input name="active" type="checkbox" [(ngModel)]="active" /> Activo</label>
+      }
+      @if (request.error()) {
+        <p role="alert">{{ request.error() }}</p>
+      }
+      @if (request.saving()) {
+        <p role="status">Guardando…</p>
+      }
+      <button type="submit" mat-flat-button [disabled]="!valid() || request.busy()">Guardar</button>
+      <button mat-button type="button" (click)="editing = undefined">Cancelar</button>
+    </form>
+  }
+}
+@if (context().canReadItems) {
+  @for (row of context().items; track row.inventoryItemId) {
+    <article>
+      <h3>{{ row.name }} · {{ row.isActive ? 'Activo' : 'Inactivo' }}</h3>
+      <p>
+        {{ kinds[row.itemKind] }} · Base: {{ row.baseUnit.name }} ({{ row.baseUnit.code }} ·
+        {{ row.baseUnit.dimension }}) {{ row.baseUnit.isActive ? '' : 'inactiva' }}
+      </p>
+      @if (row.description) {
+        <p>{{ row.description }}</p>
+      }
+      @for (u of row.units; track u.unitOfMeasureId) {
+        <div class="actions">
+          1 {{ u.code }} = {{ u.baseQuantityPerUnit }} {{ row.baseUnit.code }} ·
+          {{ u.isActive ? 'Activa' : 'Inactiva' }}
+          @if (context().canManageItems && !editing && available(u.unitOfMeasureId)) {
+            <button mat-button (click)="configure(row, u)">Editar conversión</button>
+          }
+        </div>
+      }
+      @if (context().canManageItems && !editing) {
+        <button mat-button (click)="edit(row)">Editar artículo</button>
+        @if (alternatives(row).length) {
+          <button mat-button (click)="configure(row)">Añadir conversión</button>
+        }
+      }
+    </article>
+  } @empty {
+    <p>No hay artículos registrados.</p>
+  }
+}

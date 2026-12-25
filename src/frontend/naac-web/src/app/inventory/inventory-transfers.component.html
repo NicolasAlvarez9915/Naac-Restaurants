@@ -1,0 +1,365 @@
+@if (canReadTransfers) {
+  <section aria-labelledby="transfers-heading">
+    <h3 id="transfers-heading">Transferencias entre sucursales</h3>
+    @if (listRequest.busy()) {
+      <p role="status">Cargando transferencias…</p>
+    }
+    @if (listRequest.error()) {
+      <p role="alert">{{ listRequest.error() }}</p>
+      <button mat-button (click)="loadTransfers()">Reintentar transferencias</button>
+    }
+    @if (request.notice()) {
+      <p role="status">{{ request.notice() }}</p>
+    }
+    @if (request.error()) {
+      <p role="alert">{{ request.error() }}</p>
+    }
+    @if (detailRequest.error()) {
+      <p role="alert">{{ detailRequest.error() }}</p>
+      <button mat-button (click)="loadDetail()">Reintentar detalle</button>
+    }
+
+    @if (canCreate) {
+      <button mat-flat-button [disabled]="request.busy()" (click)="beginCreate()">
+        Nueva transferencia
+      </button>
+    } @else if (branch().canRecordMovements && !destinationOptions.length) {
+      <p>No hay otra sucursal autorizada para recibir transferencias.</p>
+    }
+
+    @if (creating) {
+      <article aria-labelledby="create-transfer-heading">
+        <h4 id="create-transfer-heading">Crear borrador</h4>
+        @if (!destinationOptions.length) {
+          <p>No hay destinos con permiso para registrar movimientos.</p>
+        } @else {
+          <div class="fields">
+            <label
+              >Destino
+              <select
+                name="transferDestination"
+                [disabled]="request.busy()"
+                [(ngModel)]="destinationBranchId"
+              >
+                <option value="">Selecciona una sucursal</option>
+                @for (option of destinationOptions; track option.branchId) {
+                  <option [value]="option.branchId">{{ branchName(option.branchId) }}</option>
+                }
+              </select>
+            </label>
+            <label
+              >Motivo
+              <select name="transferReason" [disabled]="request.busy()" [(ngModel)]="reasonCode">
+                @for (reason of transferReasons; track reason) {
+                  <option [value]="reason">{{ reason }}</option>
+                }
+              </select>
+            </label>
+            <label
+              >Detalle del motivo{{ reasonCode === 'OTHER' ? ' (obligatorio)' : '' }}
+              <textarea
+                name="transferReasonText"
+                maxlength="500"
+                [disabled]="request.busy()"
+                [(ngModel)]="reasonText"
+              ></textarea>
+            </label>
+          </div>
+          @for (line of draftLines; track $index; let index = $index) {
+            <article>
+              <h5>Artículo {{ index + 1 }}</h5>
+              <div class="fields">
+                <label
+                  >Artículo
+                  <select
+                    [name]="'newTransferItem' + index"
+                    [disabled]="request.busy()"
+                    [ngModel]="line.inventoryItemId"
+                    (ngModelChange)="chooseDraftItem(line, $event)"
+                  >
+                    <option value="">Selecciona un artículo</option>
+                    @for (item of branch().recordableItems; track item.inventoryItemId) {
+                      <option [value]="item.inventoryItemId">{{ item.name }}</option>
+                    }
+                  </select>
+                </label>
+                <label
+                  >Cantidad solicitada
+                  <input
+                    [name]="'newTransferQuantity' + index"
+                    inputmode="decimal"
+                    autocomplete="off"
+                    [disabled]="request.busy()"
+                    [(ngModel)]="line.quantity"
+                    [attr.aria-label]="'Cantidad solicitada para artículo ' + (index + 1)"
+                  />
+                  <small
+                    >En unidad base:
+                    {{ baseUnitLabel(line.inventoryItemId) || 'selecciona artículo' }}; hasta seis
+                    decimales.</small
+                  >
+                </label>
+              </div>
+              <button mat-button [disabled]="request.busy()" (click)="removeDraftLine(index)">
+                Quitar línea
+              </button>
+            </article>
+          } @empty {
+            <p>Agrega al menos una línea.</p>
+          }
+          <div class="actions">
+            <button mat-button [disabled]="request.busy()" (click)="addDraftLine()">
+              Agregar artículo
+            </button>
+            <button
+              mat-flat-button
+              [disabled]="!validCreate() || request.busy()"
+              (click)="createTransfer()"
+            >
+              Crear borrador
+            </button>
+            <button mat-button [disabled]="request.busy()" (click)="cancelCreate()">
+              Descartar
+            </button>
+          </div>
+        }
+      </article>
+    }
+
+    @for (transfer of transfers; track transfer.inventoryTransferId) {
+      <article>
+        <h4>
+          {{ branchName(transfer.sourceBranchId) }} → {{ branchName(transfer.destinationBranchId) }}
+        </h4>
+        <p>Estado: {{ statusLabel(transfer.status) }}</p>
+        <p>Creada: {{ localDate(transfer.createdAtUtc) }} · UTC: {{ transfer.createdAtUtc }}</p>
+        <p>
+          Motivo: {{ transfer.reasonCode
+          }}{{ transfer.reasonText ? ' · ' + transfer.reasonText : '' }}
+        </p>
+        <button mat-button (click)="openTransfer(transfer.inventoryTransferId)">Ver detalle</button>
+      </article>
+    } @empty {
+      @if (!listRequest.busy() && !listRequest.error()) {
+        <p>No hay transferencias para esta sucursal.</p>
+      }
+    }
+    @if (nextCursor) {
+      <button mat-button [disabled]="listRequest.busy()" (click)="nextPage()">
+        Siguiente página
+      </button>
+    }
+
+    @if (selectedTransferId) {
+      <section aria-labelledby="transfer-detail-heading">
+        @if (detailRequest.busy()) {
+          <p role="status">Cargando detalle…</p>
+        }
+        @if (detail; as selected) {
+          <h4 id="transfer-detail-heading">
+            Detalle · {{ branchName(selected.transfer.sourceBranchId) }} →
+            {{ branchName(selected.transfer.destinationBranchId) }}
+          </h4>
+          <p>Estado: {{ statusLabel(selected.transfer.status) }}</p>
+          <p>
+            Motivo: {{ selected.transfer.reasonCode
+            }}{{ selected.transfer.reasonText ? ' · ' + selected.transfer.reasonText : '' }}
+          </p>
+          @for (line of selected.lines; track line.inventoryTransferLineId) {
+            <article>
+              <h5>{{ transferLineName(line) }}</h5>
+              <p>
+                Solicitada: {{ line.requestedBaseQuantity }}
+                {{ baseUnitLabel(line.inventoryItemId) }}
+              </p>
+              <p>
+                Despachada: {{ line.dispatchedBaseQuantity ?? '—' }}
+                {{
+                  line.dispatchedBaseQuantity !== null ? baseUnitLabel(line.inventoryItemId) : ''
+                }}
+              </p>
+              <p>
+                Recibida: {{ line.receivedBaseQuantity ?? '—' }}
+                {{ line.receivedBaseQuantity !== null ? baseUnitLabel(line.inventoryItemId) : '' }}
+              </p>
+              @if (line.discrepancyCode) {
+                <p>
+                  Discrepancia: {{ line.discrepancyCode
+                  }}{{ line.discrepancyText ? ' · ' + line.discrepancyText : '' }}
+                </p>
+              }
+            </article>
+          } @empty {
+            <p>La transferencia no tiene líneas.</p>
+          }
+
+          <h5>Historial</h5>
+          @for (entry of selected.history; track entry.changedAtUtc + entry.toStatus) {
+            <p>
+              {{ entry.fromStatus ? statusLabel(entry.fromStatus) + ' → ' : ''
+              }}{{ statusLabel(entry.toStatus) }} · {{ localDate(entry.changedAtUtc) }} ·
+              {{ entry.reasonCode }}{{ entry.reasonText ? ' · ' + entry.reasonText : '' }}
+            </p>
+          } @empty {
+            <p>Sin historial de cambios.</p>
+          }
+
+          @if (conflictAwaitingReview) {
+            <p role="alert">
+              La transferencia cambió en el servidor. Revisa el detalle actualizado antes de
+              reintentar.
+            </p>
+            <button
+              mat-button
+              [disabled]="!detail || !conflictDetailReady"
+              (click)="reviewConflict()"
+            >
+              Confirmé la revisión
+            </button>
+          }
+
+          @if (canEditDraft && !editingLines && !conflictAwaitingReview) {
+            <div class="actions">
+              <button mat-button [disabled]="request.busy()" (click)="startEditLines()">
+                Editar líneas
+              </button>
+              <button mat-button [disabled]="request.busy()" (click)="cancelTransfer()">
+                Cancelar transferencia
+              </button>
+              <button mat-flat-button [disabled]="request.busy()" (click)="dispatchTransfer()">
+                Despachar
+              </button>
+            </div>
+          }
+          @if (editingLines) {
+            <h5>Reemplazar líneas del borrador</h5>
+            @for (line of draftLines; track $index; let index = $index) {
+              <article>
+                <div class="fields">
+                  <label
+                    >Artículo
+                    <select
+                      [name]="'editTransferItem' + index"
+                      [disabled]="request.busy()"
+                      [ngModel]="line.inventoryItemId"
+                      (ngModelChange)="chooseDraftItem(line, $event)"
+                    >
+                      <option value="">Selecciona un artículo</option>
+                      @for (item of branch().recordableItems; track item.inventoryItemId) {
+                        <option [value]="item.inventoryItemId">{{ item.name }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label
+                    >Cantidad solicitada
+                    <input
+                      [name]="'editTransferQuantity' + index"
+                      inputmode="decimal"
+                      [disabled]="request.busy()"
+                      [(ngModel)]="line.quantity"
+                    />
+                    <small
+                      >Unidad base:
+                      {{ baseUnitLabel(line.inventoryItemId) || 'selecciona artículo' }}</small
+                    >
+                  </label>
+                </div>
+                <button mat-button [disabled]="request.busy()" (click)="removeDraftLine(index)">
+                  Quitar línea
+                </button>
+              </article>
+            } @empty {
+              <p>Agrega al menos una línea.</p>
+            }
+            <div class="actions">
+              <button mat-button [disabled]="request.busy()" (click)="addDraftLine()">
+                Agregar artículo
+              </button>
+              <button
+                mat-flat-button
+                [disabled]="!validDraftLines() || request.busy() || conflictAwaitingReview"
+                (click)="editLines()"
+              >
+                Guardar líneas
+              </button>
+              <button mat-button [disabled]="request.busy()" (click)="discardLineEdit()">
+                Descartar edición
+              </button>
+            </div>
+          }
+
+          @if (canReceiveTransfer && !receiving && !conflictAwaitingReview) {
+            <button mat-flat-button [disabled]="request.busy()" (click)="startReceiving()">
+              Recibir transferencia
+            </button>
+          }
+          @if (receiving) {
+            <h5>Confirmar recepción</h5>
+            @for (line of receiptLines; track line.inventoryTransferLineId; let index = $index) {
+              <article>
+                <h5>{{ itemName(line.inventoryItemId) }}</h5>
+                <p>
+                  Despachada: {{ line.dispatchedBaseQuantity ?? '—' }}
+                  {{ baseUnitLabel(line.inventoryItemId) }}
+                </p>
+                <label
+                  >Cantidad recibida
+                  <input
+                    [name]="'receivedQuantity' + index"
+                    inputmode="decimal"
+                    [disabled]="request.busy()"
+                    [(ngModel)]="line.receivedBaseQuantity"
+                  />
+                  <small
+                    >Unidad base: {{ baseUnitLabel(line.inventoryItemId) }}; cero es válido; hasta
+                    seis decimales.</small
+                  >
+                </label>
+                @if (receivedDiffers(line)) {
+                  <label
+                    >Código de discrepancia
+                    <select
+                      [name]="'discrepancyCode' + index"
+                      [disabled]="request.busy()"
+                      [(ngModel)]="line.discrepancyCode"
+                    >
+                      <option value="">Selecciona un código</option>
+                      @for (code of discrepancyCodes; track code) {
+                        <option [value]="code">{{ code }}</option>
+                      }
+                    </select>
+                  </label>
+                  @if (line.discrepancyCode) {
+                    <label
+                      >Detalle{{ line.discrepancyCode === 'OTHER' ? ' (obligatorio)' : '' }}
+                      <textarea
+                        [name]="'discrepancyText' + index"
+                        maxlength="500"
+                        [disabled]="request.busy()"
+                        [(ngModel)]="line.discrepancyText"
+                      ></textarea>
+                    </label>
+                  }
+                }
+              </article>
+            } @empty {
+              <p>No hay líneas que recibir.</p>
+            }
+            <div class="actions">
+              <button
+                mat-flat-button
+                [disabled]="!validReceipt() || request.busy() || conflictAwaitingReview"
+                (click)="receiveTransfer()"
+              >
+                Confirmar recepción
+              </button>
+              <button mat-button [disabled]="request.busy()" (click)="cancelReceiving()">
+                Descartar recepción
+              </button>
+            </div>
+          }
+        }
+      </section>
+    }
+  </section>
+}

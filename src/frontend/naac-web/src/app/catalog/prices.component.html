@@ -1,0 +1,89 @@
+<h2>Precios de sucursal</h2>
+@if (request.busy()) {
+  <p role="status">Procesando…</p>
+}
+@if (request.notice()) {
+  <p role="status">{{ request.notice() }}</p>
+}
+<label
+  >Producto configurado
+  <select #product [disabled]="request.busy()" (change)="choose(product.value)">
+    <option value="">Selecciona un producto</option>
+    @for (p of products(); track p.productId) {
+      <option [value]="p.productId">
+        {{ p.categoryName }} · {{ p.name }} · {{ p.isEnabled ? 'Publicado' : 'Sin publicar' }} ·
+        {{ p.productId }}
+      </option>
+    }
+  </select>
+</label>
+@if (!products().length && !request.busy() && !request.error()) {
+  <p>No hay productos configurados. La configuración inicial se realiza en Disponibilidad.</p>
+}
+@if (request.error()) {
+  <p role="alert">{{ request.error() }}</p>
+}
+@if (selected()) {
+  <button mat-button [disabled]="request.busy()" (click)="reload()">Recargar precio vigente</button>
+  @if (targets().length) {
+    <p>
+      {{
+        targets()[0].disabled
+          ? 'Usa precios por variante. El historial base sigue disponible.'
+          : 'Usa precio base. Puedes preparar variantes inactivas.'
+      }}
+    </p>
+    <p>
+      Activar la primera variante cierra el precio base. Para volver a base, despublica en todas las
+      sucursales, inactiva las variantes y registra el precio base.
+    </p>
+    <label
+      >Precio que deseas consultar o cambiar
+      <select [disabled]="request.busy()" [ngModel]="path()" (ngModelChange)="selectTarget($event)">
+        @for (t of targets(); track t.path) {
+          <option [value]="t.path">{{ t.label }}</option>
+        }
+      </select>
+    </label>
+    @if (target(); as t) {
+      <form (ngSubmit)="save()">
+        <h3>{{ t.label }}</h3>
+        <p>
+          Vigente: <strong>{{ current() ? cop(current()!.amount) : 'Sin precio' }}</strong>
+        </p>
+        @if (!t.disabled) {
+          <label
+            >Nuevo importe COP
+            <input
+              name="amount"
+              inputmode="decimal"
+              required
+              [pattern]="pattern"
+              [(ngModel)]="amount"
+              [disabled]="request.busy()"
+              aria-describedby="amount-help"
+            />
+          </label>
+          <small id="amount-help"
+            >Sin separadores de miles. Ejemplo: 12500,50. Se admite cero.</small
+          >
+          <button mat-flat-button [disabled]="request.busy() || stale()">Guardar precio</button>
+        }
+      </form>
+      <h3>Historial · hora local</h3>
+      @for (row of t.history; track row.priceId) {
+        <article>
+          <strong>{{ cop(row.amount) }}</strong>
+          <p>
+            {{ row.validFromUtc | date: 'dd/MM/yyyy HH:mm:ss.SSS' }} →
+            {{ row.validToUtc ? (row.validToUtc | date: 'dd/MM/yyyy HH:mm:ss.SSS') : 'Vigente' }}
+          </p>
+        </article>
+      } @empty {
+        <p>Sin historial para este precio.</p>
+      }
+    }
+  }
+} @else if (request.error()) {
+  <button mat-button (click)="loadProducts()">Reintentar</button>
+}

@@ -261,7 +261,7 @@ public sealed class OrganizationManagementTests : IAsyncLifetime
         Assert.Equal("test.seeded", (await scope.Db.OrganizationAuditEvents.SingleAsync()).ActionCode);
     }
 
-    private sealed class FailAfterAudit : SaveChangesInterceptor
+    internal sealed class FailAfterAudit : SaveChangesInterceptor
     {
         public bool Triggered { get; private set; }
 

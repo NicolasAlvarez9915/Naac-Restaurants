@@ -14,6 +14,8 @@ internal sealed class BranchConfiguration : IEntityTypeConfiguration<Branch>
         builder.HasKey(branch => branch.BranchId).HasName("PK_Branch");
         builder.HasAlternateKey(branch => new { branch.OrganizationId, branch.BranchId })
             .HasName("UQ_Branch_Organization_Branch");
+        builder.HasAlternateKey(branch => new { branch.OrganizationId, branch.RestaurantId, branch.BranchId })
+            .HasName("UQ_Branch_Organization_Restaurant_Branch");
 
         builder.Property(branch => branch.BranchId)
             .HasDefaultValueSql("NEWSEQUENTIALID()");

@@ -6,6 +6,9 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
 using Naac.Api.Authorization;
 using Naac.Api.Authentication;
+using Naac.Api.Catalog;
+using Naac.Api.Inventory;
+using Naac.Api.Orders;
 using Naac.Api.Organizations;
 using Naac.Api.Rbac;
 using Naac.Api.Tenancy;
@@ -74,6 +77,9 @@ builder.Services
     });
 
 builder.Services.AddScoped<PermissionResolver>();
+builder.Services.AddScoped<CatalogService>();
+builder.Services.AddScoped<InventoryService>();
+builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<RbacRoleService>();
 builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
 builder.Services.AddAuthorization();
@@ -130,6 +136,9 @@ app.MapHealthChecks("/healthz");
 app.MapAuthEndpoints();
 app.MapOrganizationRoleAdminEndpoints();
 app.MapOrganizationManagementEndpoints();
+app.MapCatalogEndpoints();
+app.MapInventoryEndpoints();
+app.MapOrderEndpoints();
 
 app.Run();
 

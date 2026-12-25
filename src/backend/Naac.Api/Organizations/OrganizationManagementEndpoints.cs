@@ -58,7 +58,7 @@ public static partial class OrganizationManagementEndpoints
     }
 
     // Serialize the checks as well as the writes (notably deactivation vs. opening a branch).
-    private static async ValueTask<object?> SaveAtomicallyAsync(
+    internal static async ValueTask<object?> SaveAtomicallyAsync(
         EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         var db = context.HttpContext.RequestServices.GetRequiredService<NaacDbContext>();
@@ -79,9 +79,9 @@ public static partial class OrganizationManagementEndpoints
         {
             return Results.Conflict(new { error = "Ya existe un registro con estos datos." });
         }
-        catch (Exception ex) when (ex is SqlException { Number: 1205 }
-            or DbUpdateException { InnerException: SqlException { Number: 1205 } }
-            or DbUpdateConcurrencyException)
+        // SQL Server's execution strategy can wrap a deadlock in both EF and transient exceptions.
+        catch (Exception ex) when (ex is DbUpdateConcurrencyException
+            || ex.GetBaseException() is SqlException { Number: 1205 })
         {
             return Results.Conflict(new { error = "Otro cambio coincidió con el tuyo. Actualiza los datos." });
         }
@@ -194,7 +194,7 @@ public static partial class OrganizationManagementEndpoints
         zone.Length <= 64 && TimeZoneInfo.TryFindSystemTimeZoneById(zone, out var info)
         && (info.HasIanaId || zone == "UTC");
 
-    private static void Audit(NaacDbContext db, TenantContext tenant, string action, string subject,
+    internal static void Audit(NaacDbContext db, TenantContext tenant, string action, string subject,
         Guid id, object details) =>
         db.OrganizationAuditEvents.Add(new OrganizationAuditEvent
         {

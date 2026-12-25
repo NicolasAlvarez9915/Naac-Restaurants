@@ -54,6 +54,7 @@ public sealed class BranchCityHistoryActorTests : IAsyncLifetime
         Assert.Equal(0, await database.SqlQuery<int>(
             $"SELECT COUNT(*) AS Value FROM sys.foreign_keys WHERE name = {Constraint}").SingleAsync());
         Assert.Equal(1, await history.CountAsync(h => h.ChangedByUserId == orphan));
+        // Downgraded to NAAC-013A: neither the actor fix nor the catalog is installed.
         Assert.Equal(26, await database.SqlQueryRaw<int>(
             "SELECT COUNT(*) AS Value FROM sys.security_predicates p " +
             "JOIN sys.security_policies s ON s.object_id = p.object_id WHERE s.is_enabled = 1").SingleAsync());
