@@ -1,0 +1,67 @@
+@use '../catalog/catalog';
+
+.empty,
+.conflict {
+  margin-block: 18px;
+  padding: 18px;
+  border: 1px solid #dce3ea;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.conflict {
+  border-left: 4px solid #b54708;
+}
+
+.editor {
+  margin-block: 14px;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 18px 12px 0;
+}
+
+.check input {
+  width: auto;
+  margin: 0;
+}
+
+.checks,
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-block: 12px 22px;
+}
+
+caption {
+  padding: 8px;
+  color: #475569;
+  text-align: left;
+}
+
+th,
+td {
+  padding: 10px;
+  border-bottom: 1px solid #dce3ea;
+  text-align: left;
+  vertical-align: top;
+}
+
+fieldset {
+  min-width: 0;
+}

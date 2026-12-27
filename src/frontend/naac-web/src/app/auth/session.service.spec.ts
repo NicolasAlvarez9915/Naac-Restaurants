@@ -13,6 +13,7 @@ describe('SessionService', () => {
   };
   const api = {
     clearAntiforgeryToken: vi.fn(),
+    createInitialOrganization: vi.fn(),
     getOrganizations: vi.fn(),
     getSession: vi.fn(),
     login: vi.fn(),
@@ -51,6 +52,26 @@ describe('SessionService', () => {
     expect(await firstValueFrom(session.login({ email: user.email, password: 'synthetic' }))).toEqual(user);
     expect(api.refreshAntiforgeryToken).toHaveBeenCalledTimes(2);
     expect(api.login).toHaveBeenCalledOnce();
+    expect(api.getSession).toHaveBeenCalledOnce();
+    expect(session.currentUser()).toEqual(user);
+  });
+
+  it('creates the first organization with antiforgery refreshes and initializes the owner session', async () => {
+    api.refreshAntiforgeryToken.mockReturnValue(of(undefined));
+    api.createInitialOrganization.mockReturnValue(of({ organizationId: 'org-1' }));
+    api.getSession.mockReturnValue(of(user));
+
+    const result = await firstValueFrom(session.createInitialOrganization({
+      email: user.email,
+      displayName: user.displayName,
+      password: 'NaacTest-password1!',
+      legalName: 'First organization',
+      commercialName: null,
+    }));
+
+    expect(result).toEqual({ organizationId: 'org-1' });
+    expect(api.refreshAntiforgeryToken).toHaveBeenCalledTimes(2);
+    expect(api.createInitialOrganization).toHaveBeenCalledOnce();
     expect(api.getSession).toHaveBeenCalledOnce();
     expect(session.currentUser()).toEqual(user);
   });

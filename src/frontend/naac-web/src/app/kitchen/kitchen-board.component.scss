@@ -1,0 +1,68 @@
+@use '../catalog/catalog';
+
+.empty,
+.station,
+.ticket {
+  margin-block: 16px;
+  padding: 16px;
+  border: 1px solid #dce3ea;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.queue-header,
+.ticket header,
+.ticket li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.stations {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.station h3 span,
+.ticket-status {
+  color: #475569;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.ticket {
+  margin-block: 12px;
+}
+
+.ticket h4,
+.ticket p {
+  margin-block: 4px;
+}
+
+.ticket ul {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ticket li {
+  padding-block: 8px;
+  border-top: 1px solid #e8edf2;
+}
+
+.ticket li > div {
+  min-width: 0;
+}
+
+@media (max-width: 600px) {
+  .ticket li,
+  .queue-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

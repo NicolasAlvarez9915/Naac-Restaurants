@@ -22,6 +22,22 @@ export interface EffectivePermissionGrant {
   resourceId: string;
 }
 
+export interface InitialSetupStatus {
+  required: boolean;
+}
+
+export interface InitialSetupPayload {
+  email: string;
+  displayName: string;
+  password: string;
+  legalName: string;
+  commercialName: string | null;
+}
+
+export interface InitialSetupResponse {
+  organizationId: string;
+}
+
 interface AntiforgeryTokenResponse {
   requestToken: string;
 }
@@ -63,6 +79,17 @@ export class AuthApiService {
   getEffectivePermissions(organizationId: string) {
     return this.http.get<EffectivePermissionGrant[]>(
       `${this.authUrl}/organizations/${organizationId}/effective-permissions`,
+    );
+  }
+
+  initialSetupStatus() {
+    return this.http.get<InitialSetupStatus>(`${this.authUrl}/initial-setup`);
+  }
+
+  createInitialOrganization(payload: InitialSetupPayload) {
+    return this.http.post<InitialSetupResponse>(
+      `${this.authUrl}/initial-setup`,
+      payload,
     );
   }
 

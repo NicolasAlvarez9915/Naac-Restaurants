@@ -1,0 +1,342 @@
+<main>
+  <header>
+    <div>
+      <p class="eyebrow">NAAC RESTAURANTS</p>
+      <h1>Mesas y cuentas</h1>
+      <p>Administra mesas y sesiones de salón.</p>
+    </div>
+    @if (hasPendingTablePayment()) {
+      <span>Resuelve el cobro pendiente antes de salir de Mesas y cuentas.</span>
+    } @else {
+      <a routerLink="/organizations">Volver a organizaciones</a>
+    }
+  </header>
+
+  @if (notice()) {
+    <p class="notice" role="status">{{ notice() }}</p>
+  }
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+    @if (!organizationLoading()) {
+      <button type="button" (click)="loadOrganizationContext()" [disabled]="hasPendingTablePayment()">Reintentar</button>
+    }
+  }
+  @if (organizationLoading()) {
+    <p role="status">Cargando sucursales autorizadas…</p>
+  } @else if (branches().length === 0) {
+    <section class="empty" aria-labelledby="empty-title">
+      <h2 id="empty-title">No hay sucursales disponibles</h2>
+      <p>No tienes sucursales activas con permiso de lectura de mesas.</p>
+    </section>
+  } @else {
+    <section class="selectors" aria-label="Seleccionar sucursal">
+      <label>
+        Restaurante
+        <select
+          [ngModel]="selectedRestaurantId()"
+          (ngModelChange)="selectRestaurant($event)"
+          [disabled]="hasPendingTablePayment()"
+          name="restaurant"
+          aria-label="Restaurante"
+        >
+          @for (restaurant of restaurants(); track restaurant.restaurantId) {
+            <option [value]="restaurant.restaurantId">{{ restaurant.restaurantName }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Sucursal
+        <select
+          [ngModel]="selectedBranchId()"
+          (ngModelChange)="selectBranch($event)"
+          [disabled]="hasPendingTablePayment()"
+          name="branch"
+          aria-label="Sucursal"
+        >
+          @for (branch of availableBranches(); track branch.branchId) {
+            <option [value]="branch.branchId">{{ branch.branchName }}</option>
+          }
+        </select>
+      </label>
+      <button
+        type="button"
+        (click)="loadBranchContext()"
+        [disabled]="branchLoading() || saving() || hasPendingTablePayment()"
+      >
+        Actualizar mesas
+      </button>
+    </section>
+
+    @if (selectedBranch(); as permissions) {
+      <p class="capabilities" aria-label="Permisos disponibles">
+        Capacidades habilitadas:
+        @if (permissions.canManage) { <span>Administrar mesas</span> }
+        @if (permissions.canOpenSession) { <span>Abrir sesiones</span> }
+        @if (permissions.canMoveSession) { <span>Trasladar sesiones</span> }
+        @if (permissions.canRequestBill) { <span>Solicitar cuenta</span> }
+        @if (permissions.canSplitBill) { <span>Dividir cuentas</span> }
+        @if (permissions.canCloseSession) { <span>Cerrar sesiones</span> }
+        @if (permissions.canMarkClean) { <span>Marcar limpieza</span> }
+      </p>
+
+      @if (permissions.canManage && !tableEditorOpen()) {
+        <button type="button" class="primary" (click)="openTableEditor()" [disabled]="saving()">
+          Crear mesa
+        </button>
+      }
+
+      @if (tableEditorOpen()) {
+        <form class="editor" (ngSubmit)="saveTable()">
+          <h2>{{ editingTable() ? 'Editar mesa' : 'Crear mesa' }}</h2>
+          <label>
+            Código
+            <input [(ngModel)]="tableCode" name="tableCode" maxlength="40" required />
+          </label>
+          <label>
+            Nombre
+            <input [(ngModel)]="tableName" name="tableName" maxlength="80" required />
+          </label>
+          <label>
+            Capacidad
+            <input
+              [(ngModel)]="tableCapacity"
+              name="tableCapacity"
+              type="number"
+              min="1"
+              max="999"
+              step="1"
+              required
+            />
+          </label>
+          <div class="actions">
+            <button type="submit" class="primary" [disabled]="saving()">Guardar mesa</button>
+            <button type="button" (click)="closeTableEditor()" [disabled]="saving()">Cancelar</button>
+          </div>
+        </form>
+      }
+    }
+
+    @if (branchLoading()) {
+      <p role="status">Cargando mesas y cuentas…</p>
+    } @else if (context(); as model) {
+      @if (model.tables.length === 0) {
+        <section class="empty">
+          <h2>No hay mesas configuradas</h2>
+          @if (!selectedBranch()?.canManage) {
+            <p>Solicita al administrador que configure las mesas de esta sucursal.</p>
+          }
+        </section>
+      } @else {
+        <section class="table-list" aria-label="Mesas de la sucursal">
+          @for (table of tables(); track table.diningTableId) {
+            <article class="table-card">
+              <header class="table-heading">
+                <div>
+                  <p class="eyebrow">Mesa {{ table.code }}</p>
+                  <h2>{{ table.name }}</h2>
+                  <p>Capacidad: {{ table.capacity }} · Estado: <strong>{{ table.status }}</strong></p>
+                </div>
+                @if (selectedBranch()?.canManage && !tableEditorOpen()) {
+                  <button
+                    type="button"
+                    (click)="openTableEditor(table)"
+                    [disabled]="saving()"
+                    [attr.aria-label]="'Editar mesa ' + table.code"
+                  >
+                    Editar
+                  </button>
+                }
+              </header>
+
+              <div class="actions">
+                @if (selectedBranch()?.canManage && table.status === 'Available') {
+                  <button type="button" (click)="changeAvailability(table, 'out-of-service')" [disabled]="saving()">
+                    Sacar de servicio
+                  </button>
+                }
+                @if (selectedBranch()?.canManage && table.status === 'OutOfService') {
+                  <button type="button" (click)="changeAvailability(table, 'restore-service')" [disabled]="saving()">
+                    Restaurar servicio
+                  </button>
+                }
+                @if (selectedBranch()?.canOpenSession && table.status === 'Available') {
+                  <button type="button" class="primary" (click)="openSession(table)" [disabled]="saving()">
+                    Abrir sesión
+                  </button>
+                }
+                @if (selectedBranch()?.canMarkClean && table.status === 'Cleaning') {
+                  <button type="button" (click)="markClean(table)" [disabled]="saving()">
+                    Marcar como limpia
+                  </button>
+                }
+              </div>
+
+              @if (table.activeSession; as activeSession) {
+                <section class="session" [attr.aria-labelledby]="'session-' + activeSession.tableSessionId">
+                  <h3 [id]="'session-' + activeSession.tableSessionId">
+                    Sesión · {{ activeSession.status }}
+                  </h3>
+                  <p>Abierta: {{ activeSession.openedAtUtc | date: 'dd/MM/yyyy HH:mm' : 'UTC' }} UTC</p>
+
+                  @if (activeSession.orders.length > 0) {
+                    <h4>Pedidos</h4>
+                    <ul>
+                      @for (order of activeSession.orders; track order.orderId) {
+                        <li>
+                          Pedido {{ order.orderNumber }} · {{ order.channel }} · {{ order.status }} ·
+                          Pago: {{ order.paymentStatus }} · {{ cop(order.totalAmount) }}
+                        </li>
+                      }
+                    </ul>
+                  } @else {
+                    <p>Esta sesión aún no tiene pedidos.</p>
+                  }
+
+                  <div class="actions">
+                    @if (selectedBranch()?.canMoveSession && availableTables().length > 0 &&
+                      movingSessionId() !== activeSession.tableSessionId) {
+                      <button type="button" (click)="beginMove(activeSession)" [disabled]="saving()">
+                        Trasladar sesión
+                      </button>
+                    }
+                    @if (selectedBranch()?.canRequestBill && activeSession.status === 'Active') {
+                      <button type="button" (click)="requestBill(activeSession)" [disabled]="saving()">
+                        Solicitar cuenta
+                      </button>
+                    }
+                    @if (selectedBranch()?.canCloseSession) {
+                      <button type="button" (click)="closeSession(activeSession)" [disabled]="saving()">
+                        Solicitar cierre
+                      </button>
+                    }
+                  </div>
+
+                  @if (movingSessionId() === activeSession.tableSessionId) {
+                    <form class="inline-form" (ngSubmit)="moveSession(table, activeSession)">
+                      <label>
+                        Mesa disponible de destino
+                        <select [(ngModel)]="moveDestinationId" name="moveDestination" required>
+                          @for (destination of availableTables(); track destination.diningTableId) {
+                            <option [value]="destination.diningTableId">
+                              {{ destination.code }} · {{ destination.name }}
+                            </option>
+                          }
+                        </select>
+                      </label>
+                      <div class="actions">
+                        <button type="submit" class="primary" [disabled]="saving() || !moveDestinationId">
+                          Confirmar traslado
+                        </button>
+                        <button type="button" (click)="cancelMove()" [disabled]="saving()">Cancelar</button>
+                      </div>
+                    </form>
+                  }
+
+                  @if (activeSession.openBills.length > 0) {
+                    <h4>Cuentas abiertas</h4>
+                    @for (bill of activeSession.openBills; track bill.tableBillId) {
+                      <section class="bill">
+                        <h5>Cuenta {{ bill.number }} · {{ bill.status }} · {{ cop(bill.totalAmount) }}</h5>
+                        @for (line of bill.lines; track line.tableBillLineId) {
+                          <p>
+                            {{ line.productName }} · {{ line.status }} · Cantidad {{ line.quantity }} ·
+                            {{ cop(line.totalAmount) }}
+                          </p>
+                        } @empty {
+                          <p>Esta cuenta no tiene líneas asignadas.</p>
+                        }
+                        <app-table-bill-payment-panel
+                          [organizationId]="organizationId"
+                          [restaurantId]="selectedBranch()?.restaurantId ?? ''"
+                          [branchId]="selectedBranchId()"
+                          [session]="activeSession"
+                          [bill]="bill"
+                          [paymentOperationsLocked]="paymentOperationsLockedFor(bill.tableBillId)"
+                          (paymentAttemptPendingChange)="onTableBillPaymentPendingChange($event)"
+                          (summaryUpdated)="onTableBillPaymentSummaryUpdated($event)"
+                          (ordersUpdated)="onTableBillOrdersUpdated($event)"
+                        />
+                        <div class="actions">
+                          @if (selectedBranch()?.canSplitBill && bill.lines.length > 0 &&
+                            billAction()?.billId !== bill.tableBillId) {
+                            <button type="button" (click)="beginBillAction('split', bill)" [disabled]="saving() || hasPendingTablePayment()">
+                              Dividir líneas
+                            </button>
+                          }
+                          @if (selectedBranch()?.canSplitBill && bill.lines.length > 0 &&
+                            activeSession.openBills.length > 1 && billAction()?.billId !== bill.tableBillId) {
+                            <button type="button" (click)="beginBillAction('transfer', bill)" [disabled]="saving() || hasPendingTablePayment()">
+                              Trasladar líneas a otra cuenta
+                            </button>
+                          }
+                        </div>
+                        @if (billAction()?.billId === bill.tableBillId) {
+                          <form class="inline-form" (ngSubmit)="saveBillAction(activeSession, bill)">
+                            <h5>{{ billAction()?.kind === 'split' ? 'Dividir cuenta' : 'Trasladar líneas' }}</h5>
+                            <label>
+                              Línea
+                              <select
+                                [(ngModel)]="selectedOrderLineId"
+                                (ngModelChange)="selectLine($event, bill)"
+                                name="orderLine"
+                                required
+                              >
+                                @for (line of bill.lines; track line.tableBillLineId) {
+                                  <option [value]="line.orderLineId">{{ lineLabel(line) }}</option>
+                                }
+                              </select>
+                            </label>
+                            <label>
+                              Cantidad
+                              <input
+                                [(ngModel)]="selectedQuantity"
+                                name="quantity"
+                                type="number"
+                                min="1"
+                                [max]="selectedLine(bill)?.quantity ?? 1"
+                                step="1"
+                                required
+                              />
+                            </label>
+                            @if (billAction()?.kind === 'transfer') {
+                              <label>
+                                Cuenta abierta de destino
+                                <select [(ngModel)]="destinationBillId" name="destinationBill" required>
+                                  @for (destination of activeSession.openBills; track destination.tableBillId) {
+                                    @if (destination.tableBillId !== bill.tableBillId) {
+                                      <option [value]="destination.tableBillId">
+                                        Cuenta {{ destination.number }}
+                                      </option>
+                                    }
+                                  }
+                                </select>
+                              </label>
+                            }
+                            <div class="actions">
+                              <button type="submit" class="primary" [disabled]="saving() || hasPendingTablePayment()">
+                                {{ billAction()?.kind === 'split' ? 'Crear cuenta con selección' : 'Trasladar selección' }}
+                              </button>
+                              <button type="button" (click)="cancelBillAction()" [disabled]="saving()">Cancelar</button>
+                            </div>
+                          </form>
+                        }
+                      </section>
+                    }
+                  } @else {
+                    <p>No hay cuentas abiertas.</p>
+                  }
+                  @if (selectedBranch()?.canCloseSession) {
+                    <p class="warning">
+                      El cierre no procesa pagos. La API solo lo acepta cuando las líneas están en estado
+                      terminal y los pedidos con importe exigible ya están pagados.
+                    </p>
+                  }
+                </section>
+              }
+            </article>
+          }
+        </section>
+      }
+    }
+  }
+</main>

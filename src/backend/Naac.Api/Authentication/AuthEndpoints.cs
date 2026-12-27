@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Naac.Api.Authorization;
 using Naac.Persistence;
 using Naac.Persistence.Entities;
+using Naac.Persistence.Services;
 
 namespace Naac.Api.Authentication;
 
@@ -12,6 +13,51 @@ public static class AuthEndpoints
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var auth = endpoints.MapGroup("/api/auth");
+
+        auth.MapGet("/initial-setup", async (
+            InitialOrganizationSetupService setupService,
+            CancellationToken cancellationToken) =>
+            Results.Ok(new InitialSetupStatusResponse(
+                await setupService.IsRequiredAsync(cancellationToken))));
+
+        auth.MapPost("/initial-setup", async (
+            InitialSetupRequest request,
+            InitialOrganizationSetupService setupService,
+            SignInManager<NaacUser> signInManager,
+            CancellationToken cancellationToken) =>
+        {
+            InitialOrganizationSetupResult result;
+            try
+            {
+                result = await setupService.ProvisionAsync(
+                    new InitialOrganizationSetupRequest(
+                        request.Email,
+                        request.DisplayName,
+                        request.Password,
+                        request.LegalName,
+                        request.CommercialName),
+                    cancellationToken);
+            }
+            catch (InitialOrganizationSetupConflictException exception)
+            {
+                return Results.Conflict(new { error = exception.Message });
+            }
+            catch (ArgumentException exception)
+            {
+                return Results.BadRequest(new { error = exception.Message });
+            }
+            catch (InitialOrganizationSetupIdentityException exception)
+            {
+                return Results.BadRequest(new { error = exception.Message });
+            }
+            catch (RbacDomainException exception)
+            {
+                return Results.Conflict(new { error = exception.Message });
+            }
+
+            await signInManager.SignInAsync(result.User, isPersistent: false);
+            return Results.Ok(new InitialSetupResponse(result.OrganizationId));
+        });
 
         auth.MapGet("/antiforgery", (HttpContext context, IAntiforgery antiforgery) =>
         {
@@ -135,6 +181,17 @@ public static class AuthEndpoints
 }
 
 public sealed record LoginRequest(string? Email, string? Password);
+
+public sealed record InitialSetupRequest(
+    string? Email,
+    string? DisplayName,
+    string? Password,
+    string? LegalName,
+    string? CommercialName);
+
+public sealed record InitialSetupStatusResponse(bool Required);
+
+public sealed record InitialSetupResponse(Guid OrganizationId);
 
 public sealed record AntiforgeryTokenResponse(string RequestToken);
 

@@ -127,9 +127,11 @@ public sealed class TenantRowLevelSecurityTests(TenantFixture fixture)
             JOIN sys.security_policies s ON s.object_id = p.object_id
             WHERE s.is_enabled = 1 AND s.object_id = OBJECT_ID(N'Security.TenantIsolationPolicy')
             """).ToListAsync();
-        Assert.Equal(107, covered.Count);
+        Assert.Equal(176, covered.Count);
         Assert.Equal(
-            Tables.Keys.Concat(InventorySqlTests.TenantTables).Concat(OrderSqlTests.TenantTables).Order(),
+            Tables.Keys.Concat(InventorySqlTests.TenantTables).Concat(OrderSqlTests.TenantTables)
+                .Concat(KitchenSqlTests.TenantTables).Concat(TableSessionMigrationTests.TenantTables)
+                .Concat(PaymentsAndCashMigrationTests.TenantTables).Order(),
             covered.Distinct().Order());
     }
 

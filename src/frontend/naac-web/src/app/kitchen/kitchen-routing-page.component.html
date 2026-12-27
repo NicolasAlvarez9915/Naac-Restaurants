@@ -1,0 +1,363 @@
+<main>
+  <header>
+    <div>
+      <p class="eyebrow">NAAC RESTAURANTS · {{ organizationName() }}</p>
+      <h1>Estaciones y rutas de cocina</h1>
+    </div>
+    <a mat-button routerLink="/organizations">Volver a organizaciones</a>
+  </header>
+
+  @if (loadingBranches()) {
+    <p role="status">Cargando sucursales autorizadas…</p>
+  }
+  @if (branchError()) {
+    <p role="alert">{{ branchError() }}</p>
+    <button mat-button type="button" (click)="loadBranchContext()">Reintentar</button>
+  } @else if (!loadingBranches() && restaurants().length === 0) {
+    <section class="empty">
+      <h2>No hay sucursales disponibles para configurar</h2>
+      <p>Verifica que tengas el permiso de enrutamiento y una sucursal asignada.</p>
+    </section>
+  } @else if (restaurants().length > 0) {
+    <div class="fields">
+      <label>
+        Restaurante
+        <select
+          [value]="selectedRestaurantId()"
+          [disabled]="saving() || hasUnsavedDraft()"
+          (change)="selectRestaurant($any($event.target).value)"
+        >
+          @for (item of restaurants(); track item.restaurantId) {
+            <option [value]="item.restaurantId" [disabled]="!item.isActive">
+              {{ item.name }}{{ item.isActive ? '' : ' (inactivo)' }}
+            </option>
+          }
+        </select>
+      </label>
+      <label>
+        Sucursal
+        <select
+          [value]="selectedBranchId()"
+          [disabled]="saving() || hasUnsavedDraft() || !restaurant()?.branches?.length"
+          (change)="selectBranch($any($event.target).value)"
+        >
+          @for (branch of restaurant()?.branches ?? []; track branch.branchId) {
+            <option [value]="branch.branchId" [disabled]="!branch.isActive">
+              {{ branch.name }}{{ branch.isActive ? '' : ' (inactiva)' }}
+            </option>
+          }
+        </select>
+      </label>
+    </div>
+
+    @if (selectedBranch(); as branch) {
+      @if (!canConfigureBranch()) {
+        <p role="status">
+          La sucursal o el restaurante están inactivos. Actívalos antes de configurar cocina.
+        </p>
+      } @else {
+        @if (loadingRouting()) {
+          <p role="status">Cargando estaciones y rutas…</p>
+        }
+        @if (routingError()) {
+          <p role="alert">{{ routingError() }}</p>
+          <button mat-button type="button" (click)="refreshRoutingContext()">Reintentar</button>
+        }
+        @if (notice()) { <p role="status">{{ notice() }}</p> }
+        @if (operationError()) { <p role="alert">{{ operationError() }}</p> }
+        @if (conflict()) {
+          <section class="conflict" aria-label="Conflicto de configuración">
+            <p>
+              Los valores editados se conservaron. Puedes corregirlos y reintentar o recargar
+              explícitamente la versión actual.
+            </p>
+            <button mat-button type="button" [disabled]="loadingRouting()" (click)="reloadConflict()">
+              @if (conflict()?.id) {
+                Recargar versión y reemplazar el formulario
+              } @else {
+                Actualizar datos y conservar el formulario
+              }
+            </button>
+          </section>
+        }
+
+        @if (routing(); as data) {
+          <fieldset [disabled]="saving() || loadingRouting()">
+            <section aria-labelledby="stations-heading">
+              <h2 id="stations-heading">Estaciones</h2>
+              <p>La primera estación activa se convierte automáticamente en predeterminada.</p>
+              <form class="editor" (submit)="$event.preventDefault(); createStation()">
+                <h3>Nueva estación</h3>
+                <div class="fields">
+                  <label>
+                    Código
+                    <input
+                      required
+                      maxlength="40"
+                      autocomplete="off"
+                      [value]="newStation().code"
+                      (input)="updateNewStation('code', $any($event.target).value)"
+                    />
+                  </label>
+                  <label>
+                    Nombre
+                    <input
+                      required
+                      maxlength="120"
+                      [value]="newStation().name"
+                      (input)="updateNewStation('name', $any($event.target).value)"
+                    />
+                  </label>
+                  <label>
+                    Orden
+                    <input
+                      required
+                      type="number"
+                      min="0"
+                      step="1"
+                      [value]="newStation().displayOrder"
+                      (input)="updateNewStation('displayOrder', +$any($event.target).value)"
+                    />
+                  </label>
+                </div>
+                <label class="check">
+                  <input
+                    type="checkbox"
+                    [checked]="newStation().isDefault"
+                    (change)="updateNewStation('isDefault', $any($event.target).checked)"
+                  />
+                  Solicitar como predeterminada
+                </label>
+                <div class="actions">
+                  <button mat-flat-button type="submit" [disabled]="saving()">Crear estación</button>
+                  @if (
+                    newStation().code || newStation().name
+                    || newStation().displayOrder !== 0 || newStation().isDefault
+                  ) {
+                    <button mat-button type="button" (click)="clearNewStation()">
+                      Limpiar formulario
+                    </button>
+                  }
+                </div>
+              </form>
+
+              @if (data.stations.length === 0) {
+                <p>No hay estaciones configuradas para esta sucursal.</p>
+              } @else {
+                <div class="table-wrap">
+                  <table>
+                    <caption>Estaciones activas e inactivas de la sucursal</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Código</th>
+                        <th scope="col">Nombre</th>
+                        <th scope="col">Orden</th>
+                        <th scope="col">Estado</th>
+                        <th scope="col">Predeterminada</th>
+                        <th scope="col">Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (station of data.stations; track station.stationId) {
+                        <tr>
+                          <td>{{ station.code }}</td>
+                          <td>{{ station.name }}</td>
+                          <td>{{ station.displayOrder }}</td>
+                          <td>{{ station.isActive ? 'Activa' : 'Inactiva' }}</td>
+                          <td>{{ station.isDefault && station.isActive ? 'Sí' : 'No' }}</td>
+                          <td>
+                            <button mat-button type="button" (click)="editStation(station)">
+                              Editar
+                            </button>
+                          </td>
+                        </tr>
+                        @if (editingStationId() === station.stationId) {
+                          @if (stationEdit(); as edit) {
+                            <tr>
+                              <td colspan="6">
+                                <form class="editor" (submit)="$event.preventDefault(); saveStation()">
+                                  <h3>Editar {{ station.name }}</h3>
+                                  <div class="fields">
+                                    <label>
+                                      Código
+                                      <input
+                                        required
+                                        maxlength="40"
+                                        [value]="edit.code"
+                                        (input)="updateStationEdit('code', $any($event.target).value)"
+                                      />
+                                    </label>
+                                    <label>
+                                      Nombre
+                                      <input
+                                        required
+                                        maxlength="120"
+                                        [value]="edit.name"
+                                        (input)="updateStationEdit('name', $any($event.target).value)"
+                                      />
+                                    </label>
+                                    <label>
+                                      Orden
+                                      <input
+                                        required
+                                        type="number"
+                                        min="0"
+                                        step="1"
+                                        [value]="edit.displayOrder"
+                                        (input)="updateStationEdit('displayOrder', +$any($event.target).value)"
+                                      />
+                                    </label>
+                                  </div>
+                                  <div class="checks">
+                                    <label class="check">
+                                      <input
+                                        type="checkbox"
+                                        [checked]="edit.isActive"
+                                        (change)="updateStationEdit('isActive', $any($event.target).checked)"
+                                      />
+                                      Activa
+                                    </label>
+                                    <label class="check">
+                                      <input
+                                        type="checkbox"
+                                        [checked]="edit.isDefault"
+                                        [disabled]="!edit.isActive"
+                                        (change)="updateStationEdit('isDefault', $any($event.target).checked)"
+                                      />
+                                      Predeterminada
+                                    </label>
+                                  </div>
+                                  <div class="actions">
+                                    <button mat-flat-button type="submit" [disabled]="saving()">
+                                      Guardar estación
+                                    </button>
+                                    <button mat-button type="button" (click)="cancelStationEdit()">
+                                      Cancelar
+                                    </button>
+                                  </div>
+                                </form>
+                              </td>
+                            </tr>
+                          }
+                        }
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            </section>
+
+            <section aria-labelledby="routes-heading">
+              <h2 id="routes-heading">Rutas de preparación</h2>
+              @if (data.routes.length === 0) {
+                <p>No hay rutas configuradas. Las rutas pueden dirigirse a una estación activa.</p>
+              } @else {
+                <div class="table-wrap">
+                  <table>
+                    <caption>Rutas por producto o categoría</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Destino de catálogo</th>
+                        <th scope="col">Estación</th>
+                        <th scope="col">Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (route of data.routes; track route.routeId) {
+                        <tr>
+                          <td>{{ routeTargetName(route) }}</td>
+                          <td>{{ stationName(route.stationId) }}</td>
+                          <td>
+                            <div class="actions">
+                              <button mat-button type="button" (click)="editRoute(route)">Editar</button>
+                              <button mat-button type="button" (click)="deleteRoute(route)">
+                                Eliminar
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+
+              <form class="editor" (submit)="$event.preventDefault(); saveRoute()">
+                <h3>{{ editingRouteId() ? 'Editar ruta' : 'Nueva ruta' }}</h3>
+                @if (editingRouteId() && routeDraft().stationId === '') {
+                  <p role="status">
+                    La estación actual está inactiva. Selecciona una estación activa para guardar.
+                  </p>
+                }
+                <div class="fields">
+                  <label>
+                    Estación activa
+                    <select
+                      required
+                      [value]="routeDraft().stationId"
+                      (change)="setRouteStation($any($event.target).value)"
+                    >
+                      <option value="">Selecciona una estación</option>
+                      @for (station of activeStations(); track station.stationId) {
+                        <option [value]="station.stationId">{{ station.name }} · {{ station.code }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label>
+                    Tipo de destino
+                    <select [value]="routeKind()" (change)="setRouteKind($any($event.target).value)">
+                      <option value="Product">Producto</option>
+                      <option value="Category">Categoría</option>
+                    </select>
+                  </label>
+                  <label>
+                    {{ routeKind() === 'Product' ? 'Producto' : 'Categoría' }}
+                    <select
+                      required
+                      [value]="routeTargetId()"
+                      (change)="setRouteTarget($any($event.target).value)"
+                    >
+                      <option value="">Selecciona un destino</option>
+                      @if (routeKind() === 'Product') {
+                        @for (product of products(); track product.productId) {
+                          <option [value]="product.productId">
+                            {{ product.name }}{{ product.status === 'Inactive' ? ' (inactivo)' : '' }}
+                          </option>
+                        }
+                      } @else {
+                        @for (category of categories(); track category.categoryId) {
+                          <option [value]="category.categoryId">
+                            {{ category.name }}{{ category.status === 'Inactive' ? ' (inactiva)' : '' }}
+                          </option>
+                        }
+                      }
+                    </select>
+                  </label>
+                </div>
+                @if (activeStations().length === 0) {
+                  <p role="status">Crea o activa una estación antes de configurar una ruta.</p>
+                }
+                <div class="actions">
+                  <button
+                    mat-flat-button
+                    type="submit"
+                    [disabled]="saving() || activeStations().length === 0"
+                  >
+                    {{ editingRouteId() ? 'Guardar ruta' : 'Crear ruta' }}
+                  </button>
+                  @if (editingRouteId()) {
+                    <button mat-button type="button" (click)="cancelRouteEdit()">Cancelar</button>
+                  } @else if (routeTargetId() || routeDraft().stationId) {
+                    <button mat-button type="button" (click)="clearRouteDraft()">
+                      Limpiar formulario
+                    </button>
+                  }
+                </div>
+              </form>
+            </section>
+          </fieldset>
+        }
+      }
+    }
+  }
+</main>

@@ -12,6 +12,11 @@ public enum InventoryMovementType : byte
     TransferIn = 5, TransferOut = 6, WasteSpoilage = 7, Damage = 8, CountCorrection = 9,
     SupplierReturn = 10, Other = 11
 }
+public enum CorrectionMovementPurpose : byte
+{
+    ReverseExpectedConsumption = 1,
+    RecordActuallyDeliveredProduct = 2
+}
 
 public interface IInventoryEntry
 {
@@ -100,6 +105,7 @@ public sealed class InventoryBalance : IInventoryEntry
     public Guid BranchId { get; set; }
     public Guid InventoryItemId { get; set; }
     public decimal OnHandBaseQuantity { get; set; }
+    public decimal ReservedBaseQuantity { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
     public byte[] Version { get; set; } = null!;
 }
@@ -118,6 +124,8 @@ public sealed class InventoryMovement : IInventoryEntry
     public string ReasonCode { get; set; } = null!;
     public string? ReasonText { get; set; }
     public Guid? InventoryTransferLineId { get; set; }
+    public Guid? OrderDeliveryCorrectionId { get; set; }
+    public CorrectionMovementPurpose? CorrectionMovementPurpose { get; set; }
     public DateTime OccurredAtUtc { get; set; }
     public Guid ActorUserId { get; set; }
     public Guid IdempotencyKey { get; set; }

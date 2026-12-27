@@ -239,44 +239,26 @@ public sealed class BootstrapProvisioner(
 
     private static BootstrapRequest ValidateRequest(BootstrapRequest request)
     {
-        var email = request.Email.Trim();
-        var displayName = request.DisplayName.Trim();
-        var legalName = request.LegalName.Trim();
-        var commercialName = string.IsNullOrWhiteSpace(request.CommercialName)
-            ? null
-            : request.CommercialName.Trim();
-
-        if (email.Length is 0 or > 256 || !new EmailAddressAttribute().IsValid(email))
+        try
         {
-            throw new BootstrapperException("El correo no tiene un formato válido.");
+            var validated = InitialOrganizationSetupRequestValidator.Validate(
+                new InitialOrganizationSetupRequest(
+                    request.Email,
+                    request.DisplayName,
+                    request.Password,
+                    request.LegalName,
+                    request.CommercialName));
+            return request with
+            {
+                Email = validated.Email,
+                DisplayName = validated.DisplayName,
+                LegalName = validated.LegalName,
+                CommercialName = validated.CommercialName
+            };
         }
-
-        if (displayName.Length is 0 or > 120)
+        catch (ArgumentException exception)
         {
-            throw new BootstrapperException("El nombre visible debe tener entre 1 y 120 caracteres.");
+            throw new BootstrapperException(exception.Message);
         }
-
-        if (legalName.Length is 0 or > 200)
-        {
-            throw new BootstrapperException("El nombre legal debe tener entre 1 y 200 caracteres.");
-        }
-
-        if (commercialName is { Length: > 200 })
-        {
-            throw new BootstrapperException("El nombre comercial no puede superar 200 caracteres.");
-        }
-
-        if (string.IsNullOrEmpty(request.Password))
-        {
-            throw new BootstrapperException("La contraseña es obligatoria.");
-        }
-
-        return request with
-        {
-            Email = email,
-            DisplayName = displayName,
-            LegalName = legalName,
-            CommercialName = commercialName
-        };
     }
 }

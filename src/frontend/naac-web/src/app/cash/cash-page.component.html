@@ -1,0 +1,224 @@
+<main class="cash-page">
+  <header>
+    <div>
+      <p class="eyebrow">NAAC RESTAURANTS · {{ organizationName() }}</p>
+      <h1>Caja</h1>
+      <p>Sesión lógica MAIN de la sucursal seleccionada.</p>
+    </div>
+    <a mat-button routerLink="/organizations">Volver a organizaciones</a>
+  </header>
+
+  @if (notice()) {
+    <p class="notice" role="status">{{ notice() }}</p>
+  }
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+    @if (!loadingContext()) {
+      <button mat-button type="button" (click)="loadOrganizationContext()">Reintentar</button>
+    }
+  }
+  @if (loadingContext()) {
+    <p role="status">Cargando sucursales autorizadas…</p>
+  } @else if (restaurants().length === 0) {
+    <section class="empty">
+      <h2>No hay sucursales disponibles</h2>
+      <p>No tienes permisos de caja en sucursales activas de esta organización.</p>
+    </section>
+  } @else {
+    <section class="selectors" aria-label="Seleccionar sucursal">
+      <mat-form-field appearance="outline">
+        <mat-label>Restaurante</mat-label>
+        <mat-select
+          [value]="selectedRestaurantId()"
+          [disabled]="saving() || movementOutcomeUnknown()"
+          (selectionChange)="selectRestaurant($event.value)"
+        >
+          @for (restaurant of restaurants(); track restaurant.restaurantId) {
+            <mat-option [value]="restaurant.restaurantId">{{ restaurant.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      @if (selectedRestaurant(); as restaurant) {
+        <mat-form-field appearance="outline">
+          <mat-label>Sucursal</mat-label>
+          <mat-select
+            [value]="selectedBranchId()"
+            [disabled]="saving() || movementOutcomeUnknown()"
+            (selectionChange)="selectBranch($event.value)"
+          >
+            @for (branch of restaurant.branches; track branch.branchId) {
+              <mat-option [value]="branch.branchId">{{ branch.name }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      }
+      <button mat-button type="button" (click)="refreshSession()" [disabled]="loadingSession() || saving() || movementOutcomeUnknown()">
+        Actualizar saldo
+      </button>
+    </section>
+
+    @if (selectedBranch(); as permissions) {
+      <p class="capabilities">
+        Capacidades:
+        @if (permissions.canOpen) { <span>Abrir caja</span> }
+        @if (permissions.canRecordMovement) { <span>Registrar movimientos</span> }
+        @if (permissions.canClose) { <span>Cerrar sin diferencia</span> }
+        @if (permissions.canCloseWithDifference) { <span>Cerrar con diferencia</span> }
+      </p>
+
+      @if (loadingSession()) {
+        <p role="status">Consultando sesión y saldo…</p>
+      } @else if (currentSession(); as current) {
+        <section class="session-summary" aria-labelledby="session-heading">
+          <div class="summary-heading">
+            <div>
+              <p class="eyebrow">{{ current.registerCode }} · {{ current.registerName }}</p>
+              <h2 id="session-heading">Caja {{ current.status === 'Open' ? 'abierta' : current.status }}</h2>
+            </div>
+            <span class="status">{{ current.status }}</span>
+          </div>
+          <dl class="balances">
+            <div><dt>Base inicial</dt><dd>{{ formatCop(current.openingAmount) }}</dd></div>
+            <div><dt>Entradas</dt><dd>{{ formatCop(current.totalIn) }}</dd></div>
+            <div><dt>Salidas</dt><dd>{{ formatCop(current.totalOut) }}</dd></div>
+            <div class="expected"><dt>Efectivo esperado</dt><dd>{{ formatCop(current.expectedAmount) }}</dd></div>
+          </dl>
+        </section>
+
+        @if (permissions.canRecordMovement) {
+          <section class="operation-card" aria-labelledby="movement-heading">
+            <h2 id="movement-heading">Registrar movimiento manual</h2>
+            <form [formGroup]="movementForm" (ngSubmit)="recordMovement()">
+              @if (movementOutcomeUnknown()) {
+                <p class="warning">El resultado está pendiente de confirmación. Reintenta la misma operación para resolverlo.</p>
+              }
+              <fieldset [disabled]="saving() || movementOutcomeUnknown()">
+                <div class="fields">
+                  <mat-form-field appearance="outline">
+                    <mat-label>Dirección</mat-label>
+                    <mat-select formControlName="direction">
+                      <mat-option value="In">Entrada</mat-option>
+                      <mat-option value="Out">Salida</mat-option>
+                    </mat-select>
+                  </mat-form-field>
+                  <mat-form-field appearance="outline">
+                    <mat-label>Categoría</mat-label>
+                    <mat-select formControlName="reasonCode">
+                      @for (reason of movementReasons; track reason) {
+                        <mat-option [value]="reason">{{ reasonLabel(reason) }}</mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
+                  <mat-form-field appearance="outline">
+                    <mat-label>Importe (COP)</mat-label>
+                    <input matInput formControlName="amount" inputmode="decimal" autocomplete="off" />
+                    @if (movementForm.controls.amount.touched && movementForm.controls.amount.invalid) {
+                      <mat-error>Importe positivo, máximo dos decimales.</mat-error>
+                    }
+                  </mat-form-field>
+                </div>
+                @if (movementForm.controls.reasonCode.value === 'OTHER') {
+                  <mat-form-field appearance="outline" class="full-width">
+                    <mat-label>Descripción</mat-label>
+                    <textarea matInput formControlName="reasonText" maxlength="500" rows="2"></textarea>
+                    @if (movementForm.controls.reasonText.touched && !movementForm.controls.reasonText.value.trim()) {
+                      <mat-error>OTHER requiere una descripción.</mat-error>
+                    }
+                  </mat-form-field>
+                }
+              </fieldset>
+              <button mat-flat-button type="submit" [disabled]="saving()">
+                {{ saving() ? 'Registrando…' : movementOutcomeUnknown() ? 'Reintentar movimiento' : 'Registrar movimiento' }}
+              </button>
+            </form>
+          </section>
+        }
+
+        @if (permissions.canClose || permissions.canCloseWithDifference) {
+          <section class="operation-card" aria-labelledby="close-heading">
+            <h2 id="close-heading">Cerrar caja</h2>
+            <p>Compara el efectivo contado con el esperado por el servidor.</p>
+            <form [formGroup]="closingForm" (ngSubmit)="closeCashSession()">
+              <mat-form-field appearance="outline">
+                <mat-label>Efectivo contado (COP)</mat-label>
+                <input
+                  #countedInput
+                  matInput
+                  formControlName="countedAmount"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  (input)="countedAmount.set(countedInput.value)"
+                />
+                @if (closingForm.controls.countedAmount.touched && closingForm.controls.countedAmount.invalid) {
+                  <mat-error>Importe no negativo, máximo dos decimales.</mat-error>
+                }
+              </mat-form-field>
+              @if (closeHasDifference() === true) {
+                <p class="warning">
+                  Diferencia: {{ formatCop(absoluteDifference()) }}.
+                  @if (!permissions.canCloseWithDifference) {
+                    No tienes permiso para cerrar con diferencia.
+                  }
+                </p>
+                @if (permissions.canCloseWithDifference) {
+                  <div class="fields">
+                    <mat-form-field appearance="outline">
+                      <mat-label>Motivo de diferencia</mat-label>
+                      <mat-select formControlName="differenceReasonCode">
+                        @for (reason of differenceReasons; track reason) {
+                          <mat-option [value]="reason">{{ reasonLabel(reason) }}</mat-option>
+                        }
+                      </mat-select>
+                    </mat-form-field>
+                    @if (closingForm.controls.differenceReasonCode.value === 'OTHER') {
+                      <mat-form-field appearance="outline">
+                        <mat-label>Descripción</mat-label>
+                        <textarea matInput formControlName="differenceReasonText" maxlength="500" rows="2"></textarea>
+                        @if (closingForm.controls.differenceReasonText.touched && !closingForm.controls.differenceReasonText.value.trim()) {
+                          <mat-error>OTHER requiere una descripción.</mat-error>
+                        }
+                      </mat-form-field>
+                    }
+                  </div>
+                }
+              } @else if (closeHasDifference() === false) {
+                <p class="exact">El efectivo contado coincide con el esperado.</p>
+                @if (!permissions.canClose) {
+                  <p class="warning">No tienes permiso para cerrar con el valor exacto.</p>
+                }
+              }
+              <button
+                mat-flat-button
+                type="submit"
+                [disabled]="saving() || movementOutcomeUnknown() || closingForm.invalid ||
+                  (closeHasDifference() === true ? !permissions.canCloseWithDifference : !permissions.canClose)"
+              >
+                {{ saving() ? 'Cerrando…' : 'Cerrar sesión de caja' }}
+              </button>
+            </form>
+          </section>
+        }
+      } @else {
+        <section class="operation-card" aria-labelledby="open-heading">
+          <h2 id="open-heading">No hay una sesión abierta</h2>
+          @if (permissions.canOpen) {
+            <form [formGroup]="openingForm" (ngSubmit)="openCashSession()">
+              <mat-form-field appearance="outline">
+                <mat-label>Base inicial (COP)</mat-label>
+                <input matInput formControlName="openingAmount" inputmode="decimal" autocomplete="off" />
+                @if (openingForm.controls.openingAmount.touched && openingForm.controls.openingAmount.invalid) {
+                  <mat-error>Importe no negativo, máximo dos decimales.</mat-error>
+                }
+              </mat-form-field>
+              <button mat-flat-button type="submit" [disabled]="saving()">
+                {{ saving() ? 'Abriendo…' : 'Abrir caja MAIN' }}
+              </button>
+            </form>
+          } @else {
+            <p>No tienes permiso para abrir la caja.</p>
+          }
+        </section>
+      }
+    }
+  }
+</main>

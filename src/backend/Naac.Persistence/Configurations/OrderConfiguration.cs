@@ -12,7 +12,9 @@ internal sealed class OrderConfiguration :
     IEntityTypeConfiguration<OrderLine>,
     IEntityTypeConfiguration<OrderLineModifier>,
     IEntityTypeConfiguration<OrderStatusHistory>,
-    IEntityTypeConfiguration<OrderLineStatusHistory>
+    IEntityTypeConfiguration<OrderLineStatusHistory>,
+    IEntityTypeConfiguration<OrderDiscount>,
+    IEntityTypeConfiguration<OrderDiscountHistory>
 {
     public void Configure(EntityTypeBuilder<Customer> b)
     {
@@ -73,16 +75,19 @@ internal sealed class OrderConfiguration :
             t.HasCheckConstraint("CK_Order_PaymentStatus", "[PaymentStatus] IN (1,2,3)");
             t.HasCheckConstraint("CK_Order_CurrencyCode", "[CurrencyCode] = 'COP'");
             t.HasCheckConstraint("CK_Order_Amounts",
-                "[SubtotalAmount] >= 0 AND [TotalAmount] >= 0");
+                "[SubtotalAmount] >= 0 AND [DiscountAmount] >= 0 AND [TotalAmount] >= 0 "
+                + "AND [TotalAmount] + [DiscountAmount] = [SubtotalAmount]");
         });
         b.HasKey(x => x.OrderId);
         b.HasAlternateKey(x => new { x.OrganizationId, x.OrderId });
         b.HasAlternateKey(x => new { x.OrganizationId, x.RestaurantId, x.OrderId });
+        b.HasAlternateKey(x => new { x.OrganizationId, x.RestaurantId, x.BranchId, x.OrderId });
         b.Property(x => x.Channel).HasColumnType("tinyint");
         b.Property(x => x.Status).HasDefaultValue(OrderStatus.Open);
         b.Property(x => x.PaymentStatus).HasDefaultValue(OrderPaymentStatus.Unpaid);
         b.Property(x => x.CurrencyCode).HasColumnType("char(3)").HasDefaultValue("COP");
         b.Property(x => x.SubtotalAmount).HasPrecision(19, 2).HasDefaultValue(0m);
+        b.Property(x => x.DiscountAmount).HasPrecision(19, 2).HasDefaultValue(0m);
         b.Property(x => x.TotalAmount).HasPrecision(19, 2).HasDefaultValue(0m);
         b.Property(x => x.Note).HasMaxLength(500);
         b.Property(x => x.RequestHash).HasColumnType("binary(32)");
@@ -114,6 +119,10 @@ internal sealed class OrderConfiguration :
         b.HasKey(x => x.OrderLineId);
         b.HasAlternateKey(x => new { x.OrganizationId, x.OrderId, x.OrderLineId });
         b.HasAlternateKey(x => new { x.OrganizationId, x.RestaurantId, x.OrderId, x.OrderLineId });
+        b.HasAlternateKey(x => new
+        {
+            x.OrganizationId, x.RestaurantId, x.BranchId, x.OrderId, x.OrderLineId
+        });
         b.Property(x => x.ProductNameSnapshot).HasMaxLength(160);
         b.Property(x => x.VariantNameSnapshot).HasMaxLength(160);
         b.Property(x => x.UnitAmount).HasPrecision(19, 2);
@@ -121,8 +130,9 @@ internal sealed class OrderConfiguration :
         b.Property(x => x.Note).HasMaxLength(500);
         b.Property(x => x.Status).HasDefaultValue(OrderLineStatus.Open);
         b.Property(x => x.CreatedAtUtc).HasPrecision(3);
-        b.HasOne<Order>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.RestaurantId, x.OrderId })
-            .HasPrincipalKey(x => new { x.OrganizationId, x.RestaurantId, x.OrderId })
+        b.HasOne<Order>().WithMany()
+            .HasForeignKey(x => new { x.OrganizationId, x.RestaurantId, x.BranchId, x.OrderId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.RestaurantId, x.BranchId, x.OrderId })
             .OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Product>().WithMany()
             .HasForeignKey(x => new { x.OrganizationId, x.RestaurantId, x.ProductId })
@@ -215,6 +225,99 @@ internal sealed class OrderConfiguration :
         b.HasOne<NaacUser>().WithMany().HasForeignKey(x => x.ChangedByUserId)
             .OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.OrganizationId, x.OrderId, x.OrderLineId, x.ChangedAtUtc });
+    }
+
+    public void Configure(EntityTypeBuilder<OrderDiscount> b)
+    {
+        b.ToTable("OrderDiscount", t =>
+        {
+            t.HasCheckConstraint("CK_OrderDiscount_Percentage", "[Percentage] > 0 AND [Percentage] <= 100");
+        });
+        b.HasKey(x => x.OrderDiscountId);
+        b.HasAlternateKey(x => new
+        {
+            x.OrganizationId, x.RestaurantId, x.BranchId, x.OrderId, x.OrderDiscountId
+        });
+        b.Property(x => x.Percentage).HasPrecision(7, 4);
+        b.Property(x => x.IsActive).HasDefaultValue(true);
+        b.Property(x => x.CreatedAtUtc).HasPrecision(3);
+        b.Property(x => x.UpdatedAtUtc).HasPrecision(3);
+        b.Property(x => x.Version).IsRowVersion();
+        b.HasOne<Order>().WithMany()
+            .HasForeignKey(x => new { x.OrganizationId, x.RestaurantId, x.BranchId, x.OrderId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.RestaurantId, x.BranchId, x.OrderId })
+            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<OrderLine>().WithMany()
+            .HasForeignKey(x => new
+            {
+                x.OrganizationId, x.RestaurantId, x.BranchId, x.OrderId, x.OrderLineId
+            })
+            .HasPrincipalKey(x => new
+            {
+                x.OrganizationId, x.RestaurantId, x.BranchId, x.OrderId, x.OrderLineId
+            })
+            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<NaacUser>().WithMany().HasForeignKey(x => x.CreatedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<NaacUser>().WithMany().HasForeignKey(x => x.UpdatedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => new { x.OrganizationId, x.RestaurantId, x.BranchId, x.OrderId })
+            .IsUnique()
+            .HasFilter("[IsActive] = 1 AND [OrderLineId] IS NULL");
+        b.HasIndex(x => new
+            {
+                x.OrganizationId, x.RestaurantId, x.BranchId, x.OrderId, x.OrderLineId
+            })
+            .IsUnique()
+            .HasFilter("[IsActive] = 1 AND [OrderLineId] IS NOT NULL");
+    }
+
+    public void Configure(EntityTypeBuilder<OrderDiscountHistory> b)
+    {
+        b.ToTable("OrderDiscountHistory", t =>
+        {
+            t.HasCheckConstraint("CK_OrderDiscountHistory_Event", """
+                ([EventType] = 1 AND [PreviousPercentage] IS NULL
+                    AND [NewPercentage] > 0 AND [NewPercentage] <= 100)
+                OR ([EventType] = 2 AND [PreviousPercentage] > 0
+                    AND [PreviousPercentage] <= 100 AND [NewPercentage] > 0 AND [NewPercentage] <= 100)
+                OR ([EventType] = 3 AND [PreviousPercentage] > 0
+                    AND [PreviousPercentage] <= 100 AND [NewPercentage] IS NULL)
+                """);
+        });
+        b.HasKey(x => x.OrderDiscountHistoryId);
+        b.Property(x => x.EventType).HasColumnType("tinyint");
+        b.Property(x => x.PreviousPercentage).HasPrecision(7, 4);
+        b.Property(x => x.NewPercentage).HasPrecision(7, 4);
+        b.Property(x => x.DiscountAmountDelta).HasPrecision(19, 2);
+        b.Property(x => x.OccurredAtUtc).HasPrecision(3);
+        b.HasOne<Order>().WithMany()
+            .HasForeignKey(x => new { x.OrganizationId, x.RestaurantId, x.BranchId, x.OrderId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.RestaurantId, x.BranchId, x.OrderId })
+            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<OrderDiscount>().WithMany()
+            .HasForeignKey(x => new
+            {
+                x.OrganizationId, x.RestaurantId, x.BranchId, x.OrderId, x.OrderDiscountId
+            })
+            .HasPrincipalKey(x => new
+            {
+                x.OrganizationId, x.RestaurantId, x.BranchId, x.OrderId, x.OrderDiscountId
+            })
+            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<OrderLine>().WithMany()
+            .HasForeignKey(x => new
+            {
+                x.OrganizationId, x.RestaurantId, x.BranchId, x.OrderId, x.OrderLineId
+            })
+            .HasPrincipalKey(x => new
+            {
+                x.OrganizationId, x.RestaurantId, x.BranchId, x.OrderId, x.OrderLineId
+            })
+            .OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<NaacUser>().WithMany().HasForeignKey(x => x.ActorUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => new { x.OrganizationId, x.BranchId, x.OrderId, x.OccurredAtUtc });
     }
 
     private static void ConfigureHistory(

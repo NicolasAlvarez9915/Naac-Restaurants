@@ -1,0 +1,117 @@
+.counter-panel {
+  margin-block: 18px;
+  padding: 18px;
+  border: 1px solid #dce3ea;
+  border-left: 4px solid #457568;
+  border-radius: 12px;
+  background: #f7faf9;
+  overflow-wrap: anywhere;
+}
+
+.payment-totals,
+.discount-control {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.payment-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  margin: 12px 0 20px;
+}
+
+.payment-totals div,
+.payment-line,
+.discount-line,
+.previous-payments article {
+  padding: 12px;
+  border: 1px solid #dce3ea;
+  border-radius: 8px;
+  background: white;
+}
+
+.payment-totals dt {
+  color: #526170;
+}
+
+.payment-totals dd {
+  margin: 6px 0 0;
+  font-weight: 700;
+}
+
+.discounts,
+.payment-balances,
+.previous-payments,
+.payment-entry {
+  margin-top: 20px;
+}
+
+.discount-line,
+.payment-line,
+.previous-payments article {
+  margin-block: 10px;
+}
+
+.discount-control label,
+.payment-line label,
+.payment-entry label {
+  display: block;
+  min-width: min(220px, 100%);
+  font-weight: 500;
+}
+
+input:not([type='checkbox']),
+select {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 6px 0 10px;
+  padding: 9px;
+  border: 1px solid #697685;
+  border-radius: 6px;
+  background: white;
+  color: inherit;
+  font: inherit;
+}
+
+fieldset {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid #dce3ea;
+  border-radius: 8px;
+}
+
+.confirmation {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+}
+
+.warning {
+  padding: 12px;
+  border-left: 4px solid #b54708;
+  background: #fffaeb;
+  color: #7a2e0e;
+}
+
+.paid,
+.cash-open,
+[role='status'] {
+  color: #1c5b4a;
+}
+
+[role='alert'] {
+  color: #b42318;
+}
+
+@media (max-width: 560px) {
+  .counter-panel {
+    padding: 12px;
+  }
+}

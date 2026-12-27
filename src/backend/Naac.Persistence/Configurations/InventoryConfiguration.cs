@@ -141,9 +141,14 @@ internal sealed class InventoryConfiguration :
     public void Configure(EntityTypeBuilder<InventoryBalance> b)
     {
         b.ToTable("InventoryBalance", t =>
-            t.HasCheckConstraint("CK_InventoryBalance_Quantity", "[OnHandBaseQuantity] >= 0"));
+        {
+            t.HasCheckConstraint("CK_InventoryBalance_Quantity", "[OnHandBaseQuantity] >= 0");
+            t.HasCheckConstraint("CK_InventoryBalance_ReservedBaseQuantity",
+                "[ReservedBaseQuantity] >= 0 AND [ReservedBaseQuantity] <= [OnHandBaseQuantity]");
+        });
         b.HasKey(x => new { x.OrganizationId, x.BranchId, x.InventoryItemId });
         b.Property(x => x.OnHandBaseQuantity).HasPrecision(19, 6).HasDefaultValue(0m);
+        b.Property(x => x.ReservedBaseQuantity).HasPrecision(19, 6).HasDefaultValue(0m);
         b.Property(x => x.UpdatedAtUtc).HasPrecision(3);
         b.Property(x => x.Version).IsRowVersion();
         b.HasOne<Branch>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.BranchId })
@@ -166,6 +171,10 @@ internal sealed class InventoryConfiguration :
                 AND ([ReasonCode] NOT IN ('OTHER','COUNT_CORRECTION','WASTE_SPOILAGE','DAMAGE','SUPPLIER_RETURN')
                      OR TRIM(COALESCE([ReasonText],'')) <> '')
                 """);
+            t.HasCheckConstraint("CK_InventoryMovement_Correction",
+                "([OrderDeliveryCorrectionId] IS NULL AND [CorrectionMovementPurpose] IS NULL) OR " +
+                "([OrderDeliveryCorrectionId] IS NOT NULL AND [CorrectionMovementPurpose] IS NOT NULL " +
+                "AND [CorrectionMovementPurpose] IN (1,2))");
         });
         b.HasKey(x => new { x.OrganizationId, x.InventoryMovementId });
         b.Property(x => x.EnteredQuantity).HasPrecision(19, 6);
@@ -181,10 +190,16 @@ internal sealed class InventoryConfiguration :
         b.HasOne<UnitOfMeasure>().WithMany().HasForeignKey(x => x.EnteredUnitOfMeasureId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<InventoryTransferLine>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.InventoryTransferLineId })
             .HasPrincipalKey(x => new { x.OrganizationId, x.InventoryTransferLineId }).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<OrderDeliveryCorrection>().WithMany()
+            .HasForeignKey(x => new { x.OrganizationId, x.OrderDeliveryCorrectionId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.OrderDeliveryCorrectionId })
+            .OnDelete(DeleteBehavior.Restrict);
         b.HasOne<NaacUser>().WithMany().HasForeignKey(x => x.ActorUserId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.OrganizationId, x.IdempotencyKey }).IsUnique();
         b.HasIndex(x => new { x.OrganizationId, x.BranchId, x.InventoryItemId, x.OccurredAtUtc })
             .IsDescending(false, false, false, true);
         b.HasIndex(x => new { x.OrganizationId, x.OccurredAtUtc }).IsDescending(false, true);
+        b.HasIndex(x => new { x.OrganizationId, x.OrderDeliveryCorrectionId })
+            .HasFilter("[OrderDeliveryCorrectionId] IS NOT NULL");
     }
 }

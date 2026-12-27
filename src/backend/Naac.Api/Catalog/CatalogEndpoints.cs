@@ -93,10 +93,14 @@ internal sealed partial class CatalogService(NaacDbContext db, TenantContext ten
     private Guid BranchId { get; set; }
     private CancellationToken Ct { get; set; }
 
-    internal async Task<IResult?> AuthorizeAsync(HttpContext http, string permission)
+    internal async Task<IResult?> AuthorizeAsync(
+        HttpContext http,
+        string permission,
+        Guid? expectedOrganizationId = null)
     {
         Ct = http.RequestAborted;
         if (tenant.UserId is null || tenant.OrganizationId is null
+            || expectedOrganizationId.HasValue && tenant.OrganizationId.Value != expectedOrganizationId.Value
             || !Guid.TryParse(http.GetRouteValue("restaurantId")?.ToString(), out var restaurantId))
         {
             return Results.Forbid();

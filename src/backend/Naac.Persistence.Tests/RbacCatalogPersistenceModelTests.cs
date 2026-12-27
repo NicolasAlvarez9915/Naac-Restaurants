@@ -38,6 +38,8 @@ public sealed class RbacCatalogPersistenceModelTests
         new("tables.request_bill", "tables", "Solicitar cuenta."),
         new("tables.split_bill", "tables", "Dividir cuenta de acuerdo con las reglas aprobadas."),
         new("tables.close_session", "tables", "Cerrar sesión de mesa, sujeto a validación de pago y servicio."),
+        new("tables.manage", "tables", "Configurar mesas físicas de la sucursal."),
+        new("tables.mark_clean", "tables", "Registrar que una mesa terminó de limpiarse."),
         new("sales.create", "pos", "Registrar venta y líneas confirmadas."),
         new("payments.record", "pos", "Registrar pago válido (efectivo u otro método disponible)."),
         new("payments.refund_cash", "pos", "Registrar devolución parcial/total de un pago original en efectivo."),
@@ -66,7 +68,8 @@ public sealed class RbacCatalogPersistenceModelTests
         new("pickup.orders.read", "pickup", "Consultar pedidos para recoger.", true),
         new("pickup.update_status", "pickup", "Actualizar estados de preparación/entrega en recogida.", true),
         new("orders.correct_paid_non_cash", "orders", "Registrar cancelación administrativa de una línea pagada con medio no cash; no emite devolución ni altera el pago original."),
-        new("orders.correct_delivery_error", "orders", "Corregir entrega de un producto distinto al solicitado, vinculando reposición, motivo y consumos de inventario.")
+        new("orders.correct_delivery_error", "orders", "Corregir entrega de un producto distinto al solicitado, vinculando reposición, motivo y consumos de inventario."),
+        new("kitchen.routing.manage", "kitchen", "Crear, configurar, activar/desactivar estaciones y rutas de preparación por sucursal.")
     ];
 
     private static readonly TemplateExpectation[] ExpectedTemplates =
@@ -102,16 +105,18 @@ public sealed class RbacCatalogPersistenceModelTests
                 "catalog.prices.manage", "catalog.availability.manage", "customers.read",
                 "customers.create", "customers.update", "customers.deactivate", "reports.sales.read",
                 "reports.cash.read", "reports.inventory.read", "audit.operations.read",
-                "payments.refund_cash", "cash.close_with_difference", "orders.correct_paid_non_cash"
+                "payments.refund_cash", "cash.close_with_difference", "orders.correct_paid_non_cash",
+                "kitchen.routing.manage"
             ],
             ["branch-admin"] =
             [
                 "orders.read", "orders.create", "orders.submit", "orders.cancel",
                 "orders.cancel_unserved_lines", "orders.correct_paid_non_cash",
                 "orders.correct_delivery_error", "kitchen.tickets.read", "kitchen.start",
-                "kitchen.mark_ready", "kitchen.mark_delivered", "tables.read",
+                "kitchen.routing.manage", "kitchen.mark_ready", "kitchen.mark_delivered", "tables.read",
                 "tables.open_session", "tables.move_session", "tables.request_bill",
-                "tables.split_bill", "tables.close_session", "sales.create", "payments.record",
+                "tables.split_bill", "tables.close_session", "tables.manage", "tables.mark_clean",
+                "sales.create", "payments.record",
                 "payments.refund_cash", "discounts.apply", "cash.open", "cash.record_movement",
                 "cash.close", "cash.close_with_difference", "inventory.read",
                 "inventory.record_movement", "inventory.adjust", "recipes.manage", "customers.read",
@@ -127,7 +132,8 @@ public sealed class RbacCatalogPersistenceModelTests
             ["waiter"] =
             [
                 "orders.read", "orders.create", "orders.submit", "tables.read", "tables.open_session",
-                "tables.move_session", "tables.request_bill", "tables.split_bill", "kitchen.mark_delivered"
+                "tables.move_session", "tables.request_bill", "tables.split_bill", "tables.mark_clean",
+                "kitchen.mark_delivered"
             ],
             ["kitchen"] =
             [
@@ -280,7 +286,7 @@ public sealed class RbacCatalogPersistenceModelTests
                 PermissionKey: (string)seed[nameof(RoleTemplatePermission.PermissionKey)]!))
             .ToArray();
 
-        Assert.Equal(104, actualGrants.Length);
+        Assert.Equal(109, actualGrants.Length);
         Assert.Equal(actualGrants.Length, actualGrants.Distinct().Count());
         foreach (var expected in ExpectedGrants)
         {

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Naac.Persistence;
+using Naac.Persistence.Entities;
 using Xunit;
 
 namespace Naac.SqlServer.Tests;
@@ -12,7 +13,8 @@ public sealed class OrderMigrationTests
     private static readonly string[] OrderTables =
     [
         "Customer", "CustomerConsent", "BranchOrderCounter", "Order", "OrderLine",
-        "OrderLineModifier", "OrderStatusHistory", "OrderLineStatusHistory"
+        "OrderLineModifier", "OrderStatusHistory", "OrderLineStatusHistory", "OrderDeliveryCorrection",
+        "OrderDiscount", "OrderDiscountHistory"
     ];
 
     [Fact]
@@ -22,7 +24,7 @@ public sealed class OrderMigrationTests
         await using var db = database.CreateMigrationContext();
         var migrator = db.GetService<IMigrator>();
         var predicates = await CatalogMigrationTests.PredicatesAsync(db);
-        Assert.Equal(107, predicates.Length);
+        Assert.Equal(176, predicates.Length);
 
         var modelTables = db.GetService<IDesignTimeModel>().Model.GetEntityTypes()
             .Where(entity => OrderTables.Contains(entity.GetTableName()))
@@ -51,6 +53,29 @@ public sealed class OrderMigrationTests
             Assert.Equal(expected.Order(), indexes.Order());
         }
 
+        Assert.Equal(2, await db.Database.SqlQueryRaw<int>("""
+            SELECT COUNT(*) AS Value FROM sys.columns
+            WHERE object_id = OBJECT_ID(N'dbo.InventoryMovement')
+                AND name IN (N'OrderDeliveryCorrectionId', N'CorrectionMovementPurpose')
+            """).SingleAsync());
+        Assert.Equal(1, await db.Database.SqlQueryRaw<int>("""
+            SELECT COUNT(*) AS Value FROM sys.foreign_keys
+            WHERE name = N'FK_InventoryMovement_OrderDeliveryCorrection_OrganizationId_OrderDeliveryCorrectionId'
+                AND is_disabled = 0 AND is_not_trusted = 0
+            """).SingleAsync());
+        Assert.Equal(1, await db.Database.SqlQueryRaw<int>("""
+            SELECT COUNT(*) AS Value FROM sys.check_constraints
+            WHERE parent_object_id = OBJECT_ID(N'dbo.InventoryMovement')
+                AND name = N'CK_InventoryMovement_Correction'
+                AND is_disabled = 0 AND is_not_trusted = 0
+            """).SingleAsync());
+        Assert.Equal(1, await db.Database.SqlQueryRaw<int>("""
+            SELECT COUNT(*) AS Value FROM sys.indexes
+            WHERE object_id = OBJECT_ID(N'dbo.InventoryMovement')
+                AND name = N'IX_InventoryMovement_OrganizationId_OrderDeliveryCorrectionId'
+                AND has_filter = 1 AND is_disabled = 0
+            """).SingleAsync());
+
         var allPredicatesByTable = await db.Database.SqlQueryRaw<string>("""
             SELECT CONCAT(OBJECT_NAME(p.target_object_id), ':', COUNT(*)) AS Value
             FROM sys.security_predicates p
@@ -69,10 +94,24 @@ public sealed class OrderMigrationTests
         Assert.Equal(83, previousPredicates.Length);
         var tableNames = await db.Database.SqlQueryRaw<string>("SELECT name AS Value FROM sys.tables").ToArrayAsync();
         Assert.Empty(tableNames.Intersect(OrderTables));
-
+        Assert.Equal(0, await db.Database.SqlQueryRaw<int>("""
+            SELECT COUNT(*) AS Value FROM sys.columns
+            WHERE object_id = OBJECT_ID(N'dbo.InventoryMovement')
+                AND name IN (N'OrderDeliveryCorrectionId', N'CorrectionMovementPurpose')
+            """).SingleAsync());
+        Assert.Equal(0, await db.Database.SqlQueryRaw<int>("""
+            SELECT COUNT(*) AS Value FROM sys.check_constraints
+            WHERE name = N'CK_OrderDeliveryCorrection_DistinctLines'
+            """).SingleAsync());
         await migrator.MigrateAsync();
         Assert.Equal(predicates, await CatalogMigrationTests.PredicatesAsync(db));
         tableNames = await db.Database.SqlQueryRaw<string>("SELECT name AS Value FROM sys.tables").ToArrayAsync();
         Assert.All(OrderTables, table => Assert.Contains(table, tableNames));
+        Assert.Equal(1, await db.Database.SqlQueryRaw<int>("""
+            SELECT COUNT(*) AS Value FROM sys.check_constraints
+            WHERE parent_object_id = OBJECT_ID(N'dbo.OrderDeliveryCorrection')
+                AND name = N'CK_OrderDeliveryCorrection_DistinctLines'
+                AND is_disabled = 0 AND is_not_trusted = 0
+            """).SingleAsync());
     }
 }

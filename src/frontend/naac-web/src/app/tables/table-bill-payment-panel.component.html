@@ -1,0 +1,293 @@
+<section class="bill-payment-panel" [attr.aria-label]="'Pagos de cuenta ' + bill.number">
+  <button
+    mat-stroked-button
+    type="button"
+    [attr.aria-expanded]="open()"
+    [disabled]="paymentOutcomeUnknown()"
+    (click)="togglePanel()"
+  >
+    {{ open() ? 'Ocultar pagos y descuentos' : 'Pagos y descuentos' }}
+  </button>
+
+  @if (open()) {
+    @if (otherPaymentPending()) {
+      <p class="warning" role="status">
+        Hay otro cobro con resultado desconocido. Resuélvelo antes de iniciar operaciones de pago
+        o descuento en otra cuenta.
+      </p>
+    }
+    @if (loading()) {
+      <p role="status">Cargando saldos y permisos de la cuenta…</p>
+    } @else if (paymentError() && !paymentSummary()) {
+      <p role="alert">{{ paymentError() }}</p>
+      <button mat-button type="button" (click)="retryPanelLoad()">Reintentar consulta</button>
+    } @else if (paymentSummary(); as summary) {
+      @if (paymentError()) { <p role="alert">{{ paymentError() }}</p> }
+      @if (paymentNotice()) { <p role="status">{{ paymentNotice() }}</p> }
+      @if (refreshing()) { <p role="status">Actualizando pedidos y saldos…</p> }
+
+      <dl class="bill-payment-totals">
+        <div><dt>Sesión</dt><dd>{{ summary.sessionStatus }}</dd></div>
+        <div><dt>Cuenta</dt><dd>{{ summary.billStatus }}</dd></div>
+        <div><dt>Total neto</dt><dd>{{ exactCop(summary.amount) }}</dd></div>
+        <div><dt>Pagado</dt><dd>{{ exactCop(summary.paidAmount) }}</dd></div>
+        <div><dt>Saldo pendiente</dt><dd>{{ exactCop(summary.balanceAmount) }}</dd></div>
+      </dl>
+
+      <section class="bill-discounts" aria-label="Descuentos de pedidos asignados">
+        <h6>Descuentos vigentes de pedidos asignados</h6>
+        @if (orderDataError()) { <p role="alert">{{ orderDataError() }}</p> }
+        @if (!canApplyDiscount()) {
+          <p>Tu usuario no tiene el permiso efectivo discounts.apply.</p>
+        } @else if (!canReadOrders()) {
+          <p>Se requiere orders.read para obtener la versión actual y comprobar pagos del pedido.</p>
+        }
+
+        @for (orderId of orderIds(); track orderId) {
+          @if (orderFor(orderId); as order) {
+            <article class="bill-order">
+              <h6>Pedido #{{ order.orderNumber }}</h6>
+              <p>
+                Pedido completo: bruto {{ exactCop(order.subtotalAmount) }} ·
+                descuento {{ exactCop(order.discountAmount) }} ·
+                neto {{ exactCop(order.totalAmount) }}
+                @if (order.discountPercentage; as percentage) { · {{ percentage }}% general }
+              </p>
+              <p class="note">
+                El descuento general modifica el pedido completo, aunque tenga líneas en otras cuentas.
+              </p>
+              @if (discountsLocked(orderId)) {
+                <p class="warning">Los descuentos del pedido quedan bloqueados después del primer pago.</p>
+              } @else if (canEditDiscount(orderId)) {
+                <div class="discount-controls">
+                  <label>
+                    Descuento general (%)
+                    <input
+                      type="text"
+                      inputmode="decimal"
+                      [value]="orderDiscountInputs()[orderId] ?? ''"
+                      [disabled]="savingDiscount() !== '' || savingPayment() || paymentOutcomeUnknown() || otherPaymentPending()"
+                      (input)="setOrderDiscount(orderId, $any($event.target).value)"
+                    />
+                  </label>
+                  <button
+                    mat-flat-button
+                    type="button"
+                    [disabled]="savingDiscount() !== '' || savingPayment() || paymentOutcomeUnknown() || otherPaymentPending()"
+                    (click)="applyOrderDiscount(orderId)"
+                  >
+                    {{ savingDiscount() === 'order:' + orderId ? 'Aplicando…' : 'Aplicar general' }}
+                  </button>
+                  @if (order.discountPercentage) {
+                    <button
+                      mat-button
+                      type="button"
+                      [disabled]="savingDiscount() !== '' || savingPayment() || paymentOutcomeUnknown() || otherPaymentPending()"
+                      (click)="removeOrderDiscount(orderId)"
+                    >
+                      Quitar general
+                    </button>
+                  }
+                </div>
+              } @else if (order.status !== 'Open' && order.status !== 'Submitted') {
+                <p class="warning">El pedido está cerrado o en estado terminal; no se puede descontar.</p>
+              }
+            </article>
+          }
+        }
+      </section>
+
+      <section class="bill-payment-lines" aria-label="Saldos de líneas asignadas a esta cuenta">
+        <h6>Líneas asignadas a esta cuenta</h6>
+        @for (line of paymentLines(); track allocationKey(line)) {
+          <article class="bill-payment-line">
+            <h6>
+              Pedido #{{ line.orderNumber }} ·
+              {{ billLineFor(line)?.productName ?? line.orderLineId }} · {{ line.assignedQuantity }}
+            </h6>
+            <p>
+              Bruto {{ exactCop(line.grossAmount) }} · descuento
+              {{ exactCop(line.discountAmount) }} · neto {{ exactCop(line.amount) }} ·
+              pagado {{ exactCop(line.paidAmount) }} · saldo {{ exactCop(line.balanceAmount) }}
+              @if (line.discountPercentage; as percentage) { · línea {{ percentage }}% }
+              @if (line.orderDiscountPercentage; as orderPercentage) { · pedido {{ orderPercentage }}% }
+            </p>
+            @if (canEditDiscount(line.orderId) && orderLineFor(line.orderId, line.orderLineId); as orderLine) {
+              @if (orderLine.status !== 'Cancelled') {
+                <div class="discount-controls">
+                  <label>
+                    Descuento de línea (%)
+                    <input
+                      type="text"
+                      inputmode="decimal"
+                      [value]="lineDiscountInputs()[line.orderId + '|' + line.orderLineId] ?? ''"
+                      [disabled]="savingDiscount() !== '' || savingPayment() || paymentOutcomeUnknown() || otherPaymentPending()"
+                      (input)="setLineDiscount(line.orderId, line.orderLineId, $any($event.target).value)"
+                    />
+                  </label>
+                  <button
+                    mat-button
+                    type="button"
+                    [disabled]="savingDiscount() !== '' || savingPayment() || paymentOutcomeUnknown() || otherPaymentPending()"
+                    (click)="applyLineDiscount(line.orderId, line.orderLineId)"
+                  >
+                    {{ savingDiscount() === 'line:' + line.orderLineId ? 'Aplicando…' : 'Aplicar a línea' }}
+                  </button>
+                  @if (orderLine.discountPercentage) {
+                    <button
+                      mat-button
+                      type="button"
+                      [disabled]="savingDiscount() !== '' || savingPayment() || paymentOutcomeUnknown() || otherPaymentPending()"
+                      (click)="removeLineDiscount(line.orderId, line.orderLineId)"
+                    >
+                      Quitar descuento de línea
+                    </button>
+                  }
+                </div>
+              }
+            }
+            @if (hasBalance(line.balanceAmount) && canRecordPayment()) {
+              <label>
+                Asignar cobro (COP)
+                <input
+                  type="text"
+                  inputmode="decimal"
+                  [value]="allocationValue(line)"
+                  [disabled]="savingPayment() || savingDiscount() !== '' || paymentOutcomeUnknown() || otherPaymentPending() || !accountCanAcceptPayment()"
+                  (input)="setAllocation(line, $any($event.target).value)"
+                />
+              </label>
+            }
+          </article>
+        } @empty {
+          <p>Esta cuenta no tiene líneas cobrables asignadas.</p>
+        }
+      </section>
+
+      @if (summary.payments.length > 0) {
+        <section class="bill-payment-history" aria-label="Pagos anteriores de esta cuenta">
+          <h6>Pagos anteriores</h6>
+          @for (payment of summary.payments; track payment.paymentId) {
+            <article>
+              <p>
+                {{ payment.method }} · {{ exactCop(payment.amount) }} ·
+                {{ payment.recordedAtUtc | date: 'short' }}
+                @if (payment.externalReference) { · Referencia {{ payment.externalReference }} }
+                @if (payment.cashMovementId) { · Movimiento de caja asociado }
+              </p>
+              @for (allocation of payment.allocations; track allocation.orderId + '|' + allocation.orderLineId) {
+                <p>
+                  Pedido/línea {{ allocation.orderId }}/{{ allocation.orderLineId }}:
+                  {{ exactCop(allocation.amount) }}
+                </p>
+              }
+              @if (payment.method === 'Cash') {
+                @if (canRefundCash()) {
+                  <app-payment-refund-panel
+                    [organizationId]="organizationId"
+                    [restaurantId]="restaurantId"
+                    [branchId]="branchId"
+                    [paymentId]="payment.paymentId"
+                    [canRefund]="canRefundCash()"
+                    [operationsLocked]="refundOperationsLocked(payment.paymentId)"
+                    (refundCompleted)="onRefundCompleted($event)"
+                    (attemptPendingChange)="onRefundAttemptPendingChange(payment.paymentId, $event)"
+                  />
+                } @else {
+                  <p>No tienes el permiso efectivo payments.refund_cash para devolver efectivo.</p>
+                }
+              } @else {
+                <p>Los pagos {{ payment.method }} no se reembolsan en efectivo.</p>
+              }
+            </article>
+          }
+        </section>
+      }
+
+      @if (canRecordPayment()) {
+        <section class="bill-payment-entry" aria-label="Registrar pago de cuenta">
+          <h6>Registrar pago</h6>
+          @if (paymentOutcomeUnknown()) {
+            <p class="warning">
+              El cobro no se confirmó. Reintenta la misma operación para resolver el resultado;
+              se conservan la clave y las asignaciones originales.
+            </p>
+          }
+          @if (summary.sessionStatus === 'Closed' || summary.billStatus !== 'Open') {
+            <p role="alert">No se puede cobrar: la sesión o la cuenta está cerrada.</p>
+          } @else if (!hasBalance(summary.balanceAmount)) {
+            <p class="paid">Cuenta pagada o sin saldo cobrable; no se enviará un pago de cero.</p>
+          } @else {
+            <fieldset [disabled]="savingPayment() || savingDiscount() !== '' || paymentOutcomeUnknown() || otherPaymentPending()">
+              <label>
+                Método
+                <select
+                  [value]="paymentMethod()"
+                  (change)="changePaymentMethod($any($event.target).value)"
+                >
+                  <option value="Cash" [disabled]="!canCheckCashSession()">Cash</option>
+                  <option value="Card">Card</option>
+                  <option value="BankTransfer">BankTransfer</option>
+                </select>
+              </label>
+              @if (paymentMethod() === 'Cash') {
+                @if (cashCheckState() === 'loading') {
+                  <p role="status">Confirmando sesión MAIN abierta…</p>
+                } @else if (cashCheckState() === 'open') {
+                  <p class="cash-open">La API confirmó una sesión MAIN abierta.</p>
+                } @else if (cashCheckState() === 'closed') {
+                  <p role="alert">
+                    No hay una sesión MAIN abierta. Abre Caja antes de registrar efectivo.
+                    <a routerLink="/organizations/cash">Ir a Caja</a>
+                  </p>
+                } @else if (cashCheckState() === 'error') {
+                  <p role="alert">{{ cashCheckError() }}</p>
+                  <button mat-button type="button" (click)="checkCashSession(true)">
+                    Volver a consultar caja
+                  </button>
+                }
+              } @else {
+                <p>
+                  Este registro no autoriza el pago externo. Confirma la aceptación del proveedor
+                  antes de continuar.
+                </p>
+                <label>
+                  Referencia externa (opcional)
+                  <input
+                    type="text"
+                    maxlength="100"
+                    [value]="externalReference()"
+                    (input)="externalReference.set($any($event.target).value)"
+                  />
+                </label>
+                <label class="external-confirmation">
+                  <input
+                    type="checkbox"
+                    [checked]="externalPaymentConfirmed()"
+                    (change)="externalPaymentConfirmed.set($any($event.target).checked)"
+                  />
+                  Confirmo que el proveedor o medio externo ya aceptó este pago.
+                </label>
+              }
+            </fieldset>
+          }
+          @if (allocationsTouched() && allocationIssue()) {
+            <p role="alert">{{ allocationIssue() }}</p>
+          }
+          <p>Pago calculado por asignaciones: <strong>{{ exactCop(allocationTotal()) }}</strong></p>
+          @if (paymentError() && paymentSummary()) { <p role="alert">{{ paymentError() }}</p> }
+          @if (hasBalance(summary.balanceAmount) && summary.billStatus === 'Open' && summary.sessionStatus !== 'Closed') {
+            <button
+              mat-flat-button
+              type="button"
+              [disabled]="savingPayment() || (!paymentOutcomeUnknown() && !canSubmitPayment())"
+              (click)="submitPayment()"
+            >
+              {{ savingPayment() ? 'Registrando…' : paymentOutcomeUnknown() ? 'Reintentar el mismo cobro' : 'Registrar pago' }}
+            </button>
+          }
+        </section>
+      }
+    }
+  }
+</section>

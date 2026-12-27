@@ -1,7 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, catchError, map, of, switchMap, tap, throwError } from 'rxjs';
-import { AuthApiService, AuthenticatedSession, OrganizationSummary } from './auth-api.service';
+import {
+  AuthApiService,
+  AuthenticatedSession,
+  InitialSetupPayload,
+  InitialSetupResponse,
+  OrganizationSummary,
+} from './auth-api.service';
 
 const SELECTED_ORGANIZATION_KEY = 'naac.selectedOrganizationId';
 
@@ -33,6 +39,17 @@ export class SessionService {
       switchMap(() => this.api.refreshAntiforgeryToken()),
       switchMap(() => this.api.getSession()),
       tap((user) => this.currentUser.set(user)),
+    );
+  }
+
+  createInitialOrganization(payload: InitialSetupPayload): Observable<InitialSetupResponse> {
+    return this.api.refreshAntiforgeryToken().pipe(
+      switchMap(() => this.api.createInitialOrganization(payload)),
+      switchMap((result) => this.api.refreshAntiforgeryToken().pipe(
+        switchMap(() => this.api.getSession()),
+        tap((user) => this.currentUser.set(user)),
+        map(() => result),
+      )),
     );
   }
 

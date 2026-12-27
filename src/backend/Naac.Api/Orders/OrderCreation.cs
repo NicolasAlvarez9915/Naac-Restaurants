@@ -26,6 +26,10 @@ internal sealed partial class OrderService
         if (normalized.Error is not null)
             return Results.BadRequest(new { error = normalized.Error });
 
+        if (normalized.Channel == OrderChannel.DineIn
+            && !await HasPermissionAsync(organizationId, branchId, "tables.read", Principal))
+            return Results.Forbid();
+
         var canReadCustomers = await HasPermissionAsync(
             organizationId, branchId, "customers.read", Principal);
         if (normalized.CustomerId.HasValue && !canReadCustomers)
@@ -58,6 +62,30 @@ internal sealed partial class OrderService
                     return IdempotencyConflict();
 
                 return Results.Ok(await FullResponseAsync(existing, canReadCustomers));
+            }
+
+            TableSession? tableSession = null;
+            TableBill? primaryBill = null;
+            if (normalized.Channel == OrderChannel.DineIn)
+            {
+                tableSession = await LockTableSessionAsync(
+                    organizationId, restaurantId, branchId, normalized.TableSessionId!.Value);
+                if (tableSession is null) return Results.NotFound();
+                if (tableSession.Status is not (TableSessionStatus.Active or TableSessionStatus.BillRequested))
+                    return Results.Conflict(new { error = "La sesión de mesa no admite nuevos pedidos." });
+
+                primaryBill = await db.TableBills.FromSqlInterpolated($"""
+                        SELECT *
+                        FROM dbo.TableBill WITH (UPDLOCK, HOLDLOCK)
+                        WHERE OrganizationId = {organizationId}
+                            AND RestaurantId = {restaurantId}
+                            AND BranchId = {branchId}
+                            AND TableSessionId = {tableSession.TableSessionId}
+                            AND Number = 1
+                        """)
+                    .SingleOrDefaultAsync(Ct);
+                if (primaryBill is null || primaryBill.Status != TableBillStatus.Open)
+                    return Results.Conflict(new { error = "La cuenta principal de la sesión no está abierta." });
             }
 
             if (normalized.CustomerId.HasValue)
@@ -102,12 +130,13 @@ internal sealed partial class OrderService
                 RestaurantId = restaurantId,
                 BranchId = branchId,
                 OrderNumber = nextNumber.Value,
-                Channel = OrderChannel.Counter,
+                Channel = normalized.Channel,
                 Status = OrderStatus.Open,
                 PaymentStatus = OrderPaymentStatus.Unpaid,
                 CustomerId = normalized.CustomerId,
                 CurrencyCode = "COP",
                 SubtotalAmount = total,
+                DiscountAmount = 0m,
                 TotalAmount = total,
                 Note = normalized.Note,
                 IdempotencyKey = normalized.IdempotencyKey,
@@ -117,6 +146,19 @@ internal sealed partial class OrderService
                 CreatedByUserId = tenant.UserId.Value
             };
             db.Orders.Add(order);
+            if (tableSession is not null)
+            {
+                db.TableSessionOrders.Add(new TableSessionOrder
+                {
+                    OrganizationId = organizationId,
+                    RestaurantId = restaurantId,
+                    BranchId = branchId,
+                    TableSessionId = tableSession.TableSessionId,
+                    OrderId = order.OrderId,
+                    CreatedAtUtc = now,
+                    CreatedByUserId = tenant.UserId.Value
+                });
+            }
 
             foreach (var item in preparedLines)
             {
@@ -125,6 +167,7 @@ internal sealed partial class OrderService
                     OrderLineId = Guid.NewGuid(),
                     OrganizationId = organizationId,
                     RestaurantId = restaurantId,
+                    BranchId = branchId,
                     OrderId = order.OrderId,
                     ProductId = item.ProductId,
                     ProductVariantId = item.ProductVariantId,
@@ -138,6 +181,39 @@ internal sealed partial class OrderService
                     CreatedAtUtc = now
                 };
                 db.OrderLines.Add(line);
+                if (tableSession is not null && primaryBill is not null)
+                {
+                    var assignment = new TableBillLine
+                    {
+                        TableBillLineId = Guid.NewGuid(),
+                        OrganizationId = organizationId,
+                        RestaurantId = restaurantId,
+                        BranchId = branchId,
+                        TableSessionId = tableSession.TableSessionId,
+                        TableBillId = primaryBill.TableBillId,
+                        OrderId = order.OrderId,
+                        OrderLineId = line.OrderLineId,
+                        Quantity = line.Quantity,
+                        CreatedAtUtc = now,
+                        UpdatedAtUtc = now
+                    };
+                    db.TableBillLines.Add(assignment);
+                    db.TableBillLineHistory.Add(new TableBillLineHistory
+                    {
+                        TableBillLineHistoryId = Guid.NewGuid(),
+                        OrganizationId = organizationId,
+                        RestaurantId = restaurantId,
+                        BranchId = branchId,
+                        TableSessionId = tableSession.TableSessionId,
+                        OrderId = order.OrderId,
+                        OrderLineId = line.OrderLineId,
+                        EventType = TableBillLineHistoryEventType.Assigned,
+                        ToTableBillId = primaryBill.TableBillId,
+                        Quantity = line.Quantity,
+                        OccurredAtUtc = now,
+                        ActorUserId = tenant.UserId.Value
+                    });
+                }
                 foreach (var modifier in item.Modifiers)
                 {
                     db.OrderLineModifiers.Add(new OrderLineModifier
@@ -178,6 +254,24 @@ internal sealed partial class OrderService
                 ChangedByUserId = tenant.UserId.Value,
                 ChangedAtUtc = now
             });
+
+            if (tableSession?.Status == TableSessionStatus.BillRequested)
+            {
+                tableSession.Status = TableSessionStatus.Active;
+                db.TableSessionHistory.Add(new TableSessionHistory
+                {
+                    TableSessionHistoryId = Guid.NewGuid(),
+                    OrganizationId = organizationId,
+                    RestaurantId = restaurantId,
+                    BranchId = branchId,
+                    TableSessionId = tableSession.TableSessionId,
+                    EventType = TableSessionHistoryEventType.Reactivated,
+                    PreviousStatus = TableSessionStatus.BillRequested,
+                    NewStatus = TableSessionStatus.Active,
+                    OccurredAtUtc = now,
+                    ActorUserId = tenant.UserId!.Value
+                });
+            }
 
             await db.SaveChangesAsync(Ct);
             var response = await FullResponseAsync(order, canReadCustomers);
@@ -507,8 +601,19 @@ internal sealed partial class OrderService
 
     private static NormalizedOrder Normalize(CreateOrderRequest request)
     {
-        if (!string.Equals(request.Channel, "Counter", StringComparison.Ordinal))
-            return NormalizedOrder.Invalid("Solo se pueden crear pedidos de canal Counter.");
+        var channel = request.Channel switch
+        {
+            "Counter" => OrderChannel.Counter,
+            "DineIn" => OrderChannel.DineIn,
+            _ => (OrderChannel?)null
+        };
+        if (channel is null)
+            return NormalizedOrder.Invalid("Channel debe ser Counter o DineIn.");
+        if (channel == OrderChannel.Counter && request.TableSessionId.HasValue)
+            return NormalizedOrder.Invalid("Un pedido Counter no puede incluir tableSessionId.");
+        if (channel == OrderChannel.DineIn
+            && (!request.TableSessionId.HasValue || request.TableSessionId == Guid.Empty))
+            return NormalizedOrder.Invalid("Un pedido DineIn requiere un tableSessionId no vacío.");
         if (request.CustomerId == Guid.Empty || request.IdempotencyKey == Guid.Empty)
             return NormalizedOrder.Invalid("CustomerId e IdempotencyKey deben ser GUID no vacíos cuando se envían.");
         if (request.Lines is null || request.Lines.Length == 0)
@@ -538,21 +643,33 @@ internal sealed partial class OrderService
                 line.ModifierOptionIds.OrderBy(id => id).ToArray()));
         }
 
-        var normalizedBytes = JsonSerializer.SerializeToUtf8Bytes(new
+        var normalizedLines = lines.Select(line => new
         {
-            channel = "Counter",
-            customerId = request.CustomerId,
-            note = note.Value,
-            lines = lines.Select(line => new
-            {
-                productId = line.ProductId,
-                productVariantId = line.ProductVariantId,
-                quantity = line.Quantity,
-                note = line.Note,
-                modifierOptionIds = line.ModifierOptionIds
-            })
+            productId = line.ProductId,
+            productVariantId = line.ProductVariantId,
+            quantity = line.Quantity,
+            note = line.Note,
+            modifierOptionIds = line.ModifierOptionIds
         });
+        var normalizedBytes = channel == OrderChannel.Counter
+            ? JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                channel = "Counter",
+                customerId = request.CustomerId,
+                note = note.Value,
+                lines = normalizedLines
+            })
+            : JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                channel = "DineIn",
+                tableSessionId = request.TableSessionId,
+                customerId = request.CustomerId,
+                note = note.Value,
+                lines = normalizedLines
+            });
         return new NormalizedOrder(
+            channel.Value,
+            request.TableSessionId,
             request.CustomerId,
             note.Value,
             request.IdempotencyKey,
@@ -576,6 +693,8 @@ internal sealed partial class OrderService
     }
 
     private sealed record NormalizedOrder(
+        OrderChannel Channel,
+        Guid? TableSessionId,
         Guid? CustomerId,
         string? Note,
         Guid IdempotencyKey,
@@ -584,7 +703,7 @@ internal sealed partial class OrderService
         string? Error)
     {
         public static NormalizedOrder Invalid(string error) =>
-            new(null, null, Guid.Empty, [], [], error);
+            new(OrderChannel.Counter, null, null, null, Guid.Empty, [], [], error);
     }
 
     private sealed record NormalizedLine(

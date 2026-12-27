@@ -1,0 +1,131 @@
+<main>
+  <header>
+    <div>
+      <p class="eyebrow">NAAC RESTAURANTS · {{ organizationName() }}</p>
+      <h1>Tablero de cocina</h1>
+    </div>
+    <a mat-button routerLink="/organizations">Volver a organizaciones</a>
+  </header>
+
+  @if (loadingContext()) {
+    <p role="status">Cargando sucursales autorizadas…</p>
+  }
+  @if (contextError()) {
+    <p role="alert">{{ contextError() }}</p>
+    <button mat-button type="button" (click)="loadContext()">Reintentar</button>
+  } @else if (!loadingContext() && restaurants().length === 0) {
+    <section class="empty">
+      <h2>No hay sucursales disponibles para cocina</h2>
+      <p>Verifica que tengas el permiso de lectura de comandas en una sucursal activa.</p>
+    </section>
+  } @else if (restaurants().length > 0) {
+    <div class="fields">
+      <label>
+        Restaurante
+        <select
+          [value]="selectedRestaurantId()"
+          (change)="selectRestaurant($any($event.target).value)"
+        >
+          @for (item of restaurants(); track item.restaurantId) {
+            <option [value]="item.restaurantId">{{ item.name }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Sucursal
+        <select
+          [value]="selectedBranchId()"
+          [disabled]="!restaurant()?.branches?.length"
+          (change)="selectBranch(selectedRestaurantId(), $any($event.target).value)"
+        >
+          @for (item of restaurant()?.branches ?? []; track item.branchId) {
+            <option [value]="item.branchId">{{ item.name }}</option>
+          }
+        </select>
+      </label>
+    </div>
+
+    @if (branch()) {
+      <section aria-labelledby="queue-heading">
+        <div class="queue-header">
+          <h2 id="queue-heading">Comandas pendientes</h2>
+          <button mat-button type="button" [disabled]="loadingTickets()" (click)="refreshTickets()">
+            {{ loadingTickets() ? 'Actualizando…' : 'Actualizar cola' }}
+          </button>
+        </div>
+        @if (ticketsError()) {
+          <p role="alert">{{ ticketsError() }}</p>
+          @if (conflict()) {
+            <button mat-button type="button" [disabled]="loadingTickets()" (click)="refreshTickets()">
+              Actualizar cola
+            </button>
+          } @else if (!loadingTickets()) {
+            <button mat-button type="button" (click)="refreshTickets()">Reintentar</button>
+          }
+        }
+        @if (operationError()) {
+          <p role="alert">{{ operationError() }}</p>
+          @if (conflict()) {
+            <button mat-button type="button" [disabled]="loadingTickets()" (click)="refreshTickets()">
+              Actualizar cola
+            </button>
+          }
+        }
+        @if (notice()) { <p role="status">{{ notice() }}</p> }
+        @if (loadingTickets()) { <p role="status">Cargando comandas…</p> }
+
+        @if (tickets(); as queue) {
+          @if (queue.stations.length === 0) {
+            <p class="empty">No hay líneas pendientes en esta sucursal.</p>
+          } @else {
+            <div class="stations">
+              @for (station of queue.stations; track station.stationId) {
+                <section class="station" [attr.aria-label]="'Estación ' + station.name">
+                  <h3>{{ station.name }} <span>{{ station.code }}</span></h3>
+                  @for (ticket of station.tickets; track ticket.kitchenTicketId) {
+                    <article class="ticket">
+                      <header>
+                        <h4>Pedido #{{ ticket.orderNumber }} · Ronda {{ ticket.roundNumber }}</h4>
+                        <span class="ticket-status">{{ statusLabel(ticket.status) }}</span>
+                      </header>
+                      <ul>
+                        @for (line of ticket.lines; track line.orderLineId) {
+                          <li>
+                            <div>
+                              <strong>{{ line.productName }}</strong>
+                              @if (line.variantName) { <span> · {{ line.variantName }}</span> }
+                              <p>Cantidad: {{ line.quantity }} · {{ statusLabel(line.status) }}</p>
+                            </div>
+                            @if (line.status === 'Queued' && branch()?.canStart) {
+                              <button
+                                mat-flat-button
+                                type="button"
+                                [disabled]="loadingTickets() || savingLineId() !== null"
+                                (click)="startPreparation(ticket, line)"
+                              >
+                                {{ savingLineId() === line.orderLineId ? 'Iniciando…' : 'Iniciar preparación' }}
+                              </button>
+                            } @else if (line.status === 'Preparing' && branch()?.canMarkReady) {
+                              <button
+                                mat-flat-button
+                                type="button"
+                                [disabled]="loadingTickets() || savingLineId() !== null"
+                                (click)="markReady(ticket, line)"
+                              >
+                                {{ savingLineId() === line.orderLineId ? 'Guardando…' : 'Marcar lista' }}
+                              </button>
+                            }
+                          </li>
+                        }
+                      </ul>
+                    </article>
+                  }
+                </section>
+              }
+            </div>
+          }
+        }
+      </section>
+    }
+  }
+</main>

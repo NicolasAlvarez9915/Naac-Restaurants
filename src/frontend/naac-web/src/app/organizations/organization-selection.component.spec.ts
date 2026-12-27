@@ -57,4 +57,88 @@ describe('OrganizationSelectionComponent', () => {
     expect(management()?.textContent).toContain('Administrar organización');
     expect(link()).toBeNull();
   });
+
+  it('offers the KDS without requiring kitchen routing or order permissions', async () => {
+    const api = {
+      getOrganizations: vi.fn(() =>
+        of([{ organizationId: 'org-kitchen', legalName: 'Kitchen', commercialName: null }]),
+      ),
+      getEffectivePermissions: vi.fn(() =>
+        of([{
+          permissionKey: 'kitchen.tickets.read',
+          scopeType: 'Branch',
+          resourceId: 'branch',
+        }]),
+      ),
+    };
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: AuthApiService, useValue: api }],
+    });
+    const fixture = TestBed.createComponent(OrganizationSelectionComponent);
+    await fixture.whenStable();
+    fixture.componentInstance.selectOrganization('org-kitchen');
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('a[href="/organizations/kitchen-board"]')?.textContent)
+      .toContain('Tablero KDS');
+    expect(host.querySelector('a[href="/organizations/kitchen"]')).toBeNull();
+    expect(host.querySelector('a[href="/organizations/orders"]')).toBeNull();
+  });
+
+  it('offers tables only when tables.read is effective', async () => {
+    const api = {
+      getOrganizations: vi.fn(() =>
+        of([
+          { organizationId: 'org-other', legalName: 'Other', commercialName: null },
+          { organizationId: 'org-tables', legalName: 'Tables', commercialName: null },
+        ]),
+      ),
+      getEffectivePermissions: vi.fn((organizationId: string) =>
+        of(
+          organizationId === 'org-tables'
+            ? [{ permissionKey: 'tables.read', scopeType: 'Branch', resourceId: 'branch' }]
+            : [],
+        ),
+      ),
+    };
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: AuthApiService, useValue: api }],
+    });
+    const fixture = TestBed.createComponent(OrganizationSelectionComponent);
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('a[href="/organizations/tables"]')).toBeNull();
+
+    fixture.componentInstance.selectOrganization('org-tables');
+    await fixture.whenStable();
+    expect(host.querySelector('a[href="/organizations/tables"]')?.textContent)
+      .toContain('Mesas y cuentas');
+    expect(host.querySelector('a[href="/organizations/orders"]')).toBeNull();
+  });
+
+  it('offers cash when any cash permission is effective at branch scope', async () => {
+    const api = {
+      getOrganizations: vi.fn(() =>
+        of([{ organizationId: 'org-cash', legalName: 'Cash', commercialName: null }]),
+      ),
+      getEffectivePermissions: vi.fn(() =>
+        of([{
+          permissionKey: 'cash.close_with_difference',
+          scopeType: 'Branch',
+          resourceId: 'branch',
+        }]),
+      ),
+    };
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: AuthApiService, useValue: api }],
+    });
+    const fixture = TestBed.createComponent(OrganizationSelectionComponent);
+    await fixture.whenStable();
+    fixture.componentInstance.selectOrganization('org-cash');
+    await fixture.whenStable();
+
+    expect((fixture.nativeElement as HTMLElement)
+      .querySelector('a[href="/organizations/cash"]')?.textContent)
+      .toContain('Caja');
+  });
 });

@@ -7,9 +7,14 @@ import { catchError, of, startWith, switchMap } from 'rxjs';
 import { AuthApiService, EffectivePermissionGrant } from '../auth/auth-api.service';
 import { SessionService } from '../auth/session.service';
 import { hasCatalogAccess } from '../catalog/catalog.guard';
+import { hasCashAccess } from '../cash/cash.guard';
 import { hasInventoryAccess } from '../inventory/inventory.guard';
 import { managementAccess } from '../organization-management/management.guard';
+import { hasOrdersAccess } from '../orders/orders.guard';
 import { ROLES_MANAGE_PERMISSION } from '../roles/role-admin.guard';
+import { hasKitchenTicketsAccess } from '../kitchen/kitchen-board.guard';
+import { hasKitchenRoutingAccess } from '../kitchen/kitchen-routing.guard';
+import { hasTablesReadAccess } from '../tables/tables.guard';
 
 @Component({
   imports: [MatButtonModule, RouterLink],
@@ -48,7 +53,12 @@ export class OrganizationSelectionComponent implements OnInit {
   );
   readonly canManageOrganization = computed(() => managementAccess(this.grants()).allowed);
   readonly canUseCatalog = computed(() => hasCatalogAccess(this.grants()));
+  readonly canUseCash = computed(() => hasCashAccess(this.grants()));
   readonly canUseInventory = computed(() => hasInventoryAccess(this.grants()));
+  readonly canUseOrders = computed(() => hasOrdersAccess(this.grants()));
+  readonly canManageKitchenRouting = computed(() => hasKitchenRoutingAccess(this.grants()));
+  readonly canReadKitchenTickets = computed(() => hasKitchenTicketsAccess(this.grants()));
+  readonly canReadTables = computed(() => hasTablesReadAccess(this.grants()));
 
   ngOnInit(): void {
     this.session.loadOrganizations().subscribe({

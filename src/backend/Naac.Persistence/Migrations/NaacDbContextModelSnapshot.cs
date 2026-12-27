@@ -401,6 +401,233 @@ namespace Naac.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Naac.Persistence.Entities.CashMovement", b =>
+                {
+                    b.Property<Guid>("CashMovementId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CashSessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Direction")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("PaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ReasonCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("ReasonText")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid?>("RefundId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("CashMovementId");
+
+                    b.HasIndex("OrganizationId", "BranchId", "PaymentId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_CashMovement_Payment")
+                        .HasFilter("[PaymentId] IS NOT NULL");
+
+                    b.HasIndex("OrganizationId", "BranchId", "RefundId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_CashMovement_Refund")
+                        .HasFilter("[RefundId] IS NOT NULL");
+
+                    b.HasIndex("OrganizationId", "BranchId", "ActorUserId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_CashMovement_Idempotency");
+
+                    b.HasIndex("OrganizationId", "BranchId", "CashSessionId", "OccurredAtUtc")
+                        .HasDatabaseName("IX_CashMovement_Session_OccurredAtUtc");
+
+                    b.ToTable("CashMovement", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CashMovement_Amount", "[Amount] > 0");
+
+                            t.HasCheckConstraint("CK_CashMovement_Direction", "[Direction] IN (1,2)");
+
+                            t.HasCheckConstraint("CK_CashMovement_OtherReason", "[ReasonCode] <> 'OTHER' OR TRIM(COALESCE([ReasonText],'')) <> ''");
+
+                            t.HasCheckConstraint("CK_CashMovement_ReasonCode", "[ReasonCode] COLLATE Latin1_General_100_BIN2 IN ('PETTY_CASH_EXPENSE','CASH_IN','CASH_OUT','CHANGE_FUND','CORRECTION','OTHER','SALE_PAYMENT','CASH_REFUND')");
+
+                            t.HasCheckConstraint("CK_CashMovement_ReferenceForm", "([ReasonCode] = 'SALE_PAYMENT' AND [PaymentId] IS NOT NULL AND [RefundId] IS NULL)\r\nOR ([ReasonCode] = 'CASH_REFUND' AND [PaymentId] IS NULL AND [RefundId] IS NOT NULL)\r\nOR ([ReasonCode] NOT IN ('SALE_PAYMENT','CASH_REFUND')\r\n    AND [PaymentId] IS NULL AND [RefundId] IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.CashRegister", b =>
+                {
+                    b.Property<Guid>("CashRegisterId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Status")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)1);
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("CashRegisterId");
+
+                    b.HasIndex("OrganizationId", "BranchId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_CashRegister_Branch_Code");
+
+                    b.ToTable("CashRegister", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CashRegister_Code", "TRIM([Code]) <> ''");
+
+                            t.HasCheckConstraint("CK_CashRegister_Name", "TRIM([Name]) <> ''");
+
+                            t.HasCheckConstraint("CK_CashRegister_Status", "[Status] IN (1,2)");
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.CashSession", b =>
+                {
+                    b.Property<Guid>("CashSessionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CashRegisterId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid?>("ClosedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("ClosingExpectedAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal?>("CountedAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal?>("DifferenceAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<string>("DifferenceReasonCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("DifferenceReasonText")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("OpenedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("OpenedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("OpeningAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Status")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)1);
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("CashSessionId");
+
+                    b.HasIndex("OrganizationId", "BranchId", "CashRegisterId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_CashSession_OpenRegister")
+                        .HasFilter("[Status] = 1");
+
+                    b.ToTable("CashSession", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CashSession_ClosingAmounts", "([Status] = 1 AND [ClosingExpectedAmount] IS NULL AND [CountedAmount] IS NULL\r\n    AND [DifferenceAmount] IS NULL AND [DifferenceReasonCode] IS NULL\r\n    AND [DifferenceReasonText] IS NULL AND [ClosedAtUtc] IS NULL\r\n    AND [ClosedByUserId] IS NULL)\r\nOR\r\n([Status] = 2 AND [ClosingExpectedAmount] IS NOT NULL AND [CountedAmount] IS NOT NULL\r\n    AND [DifferenceAmount] IS NOT NULL AND [ClosedAtUtc] IS NOT NULL\r\n    AND [ClosedByUserId] IS NOT NULL\r\n    AND [DifferenceAmount] = [CountedAmount] - [ClosingExpectedAmount]\r\n    AND (([DifferenceAmount] = 0 AND [DifferenceReasonCode] IS NULL\r\n            AND [DifferenceReasonText] IS NULL)\r\n        OR ([DifferenceAmount] <> 0 AND [DifferenceReasonCode] IS NOT NULL\r\n            AND [DifferenceReasonCode] COLLATE Latin1_General_100_BIN2 IN\r\n                ('COUNTING_ERROR','CHANGE_GIVEN','UNRECORDED_CASH_IN',\r\n                 'UNRECORDED_CASH_OUT','CASH_DAMAGE_OR_COUNTERFEIT','OTHER')\r\n            AND ([DifferenceReasonCode] <> 'OTHER'\r\n                OR TRIM(COALESCE([DifferenceReasonText],'')) <> ''))))");
+
+                            t.HasCheckConstraint("CK_CashSession_OpeningAmount", "[OpeningAmount] >= 0");
+
+                            t.HasCheckConstraint("CK_CashSession_Status", "[Status] IN (1,2)");
+                        });
+                });
+
             modelBuilder.Entity("Naac.Persistence.Entities.Category", b =>
                 {
                     b.Property<Guid>("CategoryId")
@@ -556,6 +783,121 @@ namespace Naac.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Naac.Persistence.Entities.DiningTable", b =>
+                {
+                    b.Property<Guid>("DiningTableId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<short>("Capacity")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Status")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)1);
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("DiningTableId");
+
+                    b.HasIndex("OrganizationId", "BranchId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_DiningTable_Organization_Branch_Code");
+
+                    b.HasIndex("OrganizationId", "RestaurantId", "BranchId", "Status", "Code")
+                        .HasDatabaseName("IX_DiningTable_Branch_Status_Code");
+
+                    b.ToTable("DiningTable", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DiningTable_Capacity", "[Capacity] BETWEEN 1 AND 999");
+
+                            t.HasCheckConstraint("CK_DiningTable_Code", "TRIM([Code]) <> ''");
+
+                            t.HasCheckConstraint("CK_DiningTable_Name", "TRIM([Name]) <> ''");
+
+                            t.HasCheckConstraint("CK_DiningTable_Status", "[Status] IN (1,2,3,4)");
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.DiningTableStatusHistory", b =>
+                {
+                    b.Property<Guid>("DiningTableStatusHistoryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DiningTableId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("NewStatus")
+                        .HasColumnType("tinyint");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("PreviousStatus")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("TableSessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("DiningTableStatusHistoryId");
+
+                    b.HasIndex("OrganizationId", "BranchId", "DiningTableId", "OccurredAtUtc")
+                        .HasDatabaseName("IX_DiningTableStatusHistory_Table_OccurredAtUtc");
+
+                    b.ToTable("DiningTableStatusHistory", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DiningTableStatusHistory_NewStatus", "[NewStatus] IN (1,2,3,4)");
+
+                            t.HasCheckConstraint("CK_DiningTableStatusHistory_PreviousStatus", "[PreviousStatus] IN (1,2,3,4)");
+                        });
+                });
+
             modelBuilder.Entity("Naac.Persistence.Entities.InventoryBalance", b =>
                 {
                     b.Property<Guid>("OrganizationId")
@@ -568,6 +910,12 @@ namespace Naac.Persistence.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("OnHandBaseQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(19, 6)
+                        .HasColumnType("decimal(19,6)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("ReservedBaseQuantity")
                         .ValueGeneratedOnAdd()
                         .HasPrecision(19, 6)
                         .HasColumnType("decimal(19,6)")
@@ -588,6 +936,8 @@ namespace Naac.Persistence.Migrations
                     b.ToTable("InventoryBalance", null, t =>
                         {
                             t.HasCheckConstraint("CK_InventoryBalance_Quantity", "[OnHandBaseQuantity] >= 0");
+
+                            t.HasCheckConstraint("CK_InventoryBalance_ReservedBaseQuantity", "[ReservedBaseQuantity] >= 0 AND [ReservedBaseQuantity] <= [OnHandBaseQuantity]");
                         });
                 });
 
@@ -705,6 +1055,9 @@ namespace Naac.Persistence.Migrations
                     b.Property<Guid>("BranchId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<byte?>("CorrectionMovementPurpose")
+                        .HasColumnType("tinyint");
+
                     b.Property<byte>("Direction")
                         .HasColumnType("tinyint");
 
@@ -731,6 +1084,9 @@ namespace Naac.Persistence.Migrations
                         .HasPrecision(3)
                         .HasColumnType("datetime2(3)");
 
+                    b.Property<Guid?>("OrderDeliveryCorrectionId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("ReasonCode")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -749,11 +1105,16 @@ namespace Naac.Persistence.Migrations
                     b.HasIndex("OrganizationId", "OccurredAtUtc")
                         .IsDescending(false, true);
 
+                    b.HasIndex("OrganizationId", "OrderDeliveryCorrectionId")
+                        .HasFilter("[OrderDeliveryCorrectionId] IS NOT NULL");
+
                     b.HasIndex("OrganizationId", "BranchId", "InventoryItemId", "OccurredAtUtc")
                         .IsDescending(false, false, false, true);
 
                     b.ToTable("InventoryMovement", null, t =>
                         {
+                            t.HasCheckConstraint("CK_InventoryMovement_Correction", "([OrderDeliveryCorrectionId] IS NULL AND [CorrectionMovementPurpose] IS NULL) OR ([OrderDeliveryCorrectionId] IS NOT NULL AND [CorrectionMovementPurpose] IS NOT NULL AND [CorrectionMovementPurpose] IN (1,2))");
+
                             t.HasCheckConstraint("CK_InventoryMovement_Direction", "[Direction] IN (1,2)");
 
                             t.HasCheckConstraint("CK_InventoryMovement_Quantity", "[EnteredQuantity] > 0 AND [BaseQuantity] > 0");
@@ -1041,6 +1402,276 @@ namespace Naac.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_InventoryTransferStatusHistory_Transition", "([FromStatus] IS NULL AND [ToStatus] = 1)\r\nOR ([FromStatus] IS NOT NULL AND\r\n    (([FromStatus] = 1 AND [ToStatus] IN (2,4)) OR ([FromStatus] = 2 AND [ToStatus] = 3)))");
                         });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.KitchenRound", b =>
+                {
+                    b.Property<Guid>("KitchenRoundId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RequestHash")
+                        .IsRequired()
+                        .HasColumnType("binary(32)");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("RoundNumber")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("SentAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("SentByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("KitchenRoundId");
+
+                    b.HasIndex("OrganizationId", "OrderId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_KitchenRound_Order_IdempotencyKey");
+
+                    b.HasIndex("OrganizationId", "OrderId", "RoundNumber")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_KitchenRound_Order_RoundNumber");
+
+                    b.ToTable("KitchenRound", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_KitchenRound_RoundNumber", "[RoundNumber] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.KitchenRoute", b =>
+                {
+                    b.Property<Guid>("KitchenRouteId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("KitchenStationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("KitchenRouteId");
+
+                    b.HasIndex("OrganizationId", "BranchId", "CategoryId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_KitchenRoute_Branch_Category")
+                        .HasFilter("[CategoryId] IS NOT NULL");
+
+                    b.HasIndex("OrganizationId", "BranchId", "ProductId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_KitchenRoute_Branch_Product")
+                        .HasFilter("[ProductId] IS NOT NULL");
+
+                    b.ToTable("KitchenRoute", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_KitchenRoute_Target", "([ProductId] IS NOT NULL AND [CategoryId] IS NULL) OR ([ProductId] IS NULL AND [CategoryId] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.KitchenStation", b =>
+                {
+                    b.Property<Guid>("KitchenStationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("DisplayOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("IsDefault")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("KitchenStationId");
+
+                    b.HasAlternateKey("OrganizationId", "BranchId", "KitchenStationId");
+
+                    b.HasIndex("OrganizationId", "BranchId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_KitchenStation_ActiveDefault")
+                        .HasFilter("[IsActive] = 1 AND [IsDefault] = 1");
+
+                    b.HasIndex("OrganizationId", "BranchId", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_KitchenStation_Branch_Code");
+
+                    b.ToTable("KitchenStation", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_KitchenStation_Code", "TRIM([Code]) <> '' AND [Code] COLLATE Latin1_General_100_BIN2 = UPPER(TRIM([Code])) COLLATE Latin1_General_100_BIN2");
+
+                            t.HasCheckConstraint("CK_KitchenStation_DisplayOrder", "[DisplayOrder] >= 0");
+
+                            t.HasCheckConstraint("CK_KitchenStation_Name", "TRIM([Name]) <> ''");
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.KitchenTicket", b =>
+                {
+                    b.Property<Guid>("KitchenTicketId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("KitchenRoundId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("KitchenStationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("KitchenTicketId");
+
+                    b.HasIndex("OrganizationId", "KitchenRoundId", "KitchenStationId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_KitchenTicket_Round_Station");
+
+                    b.ToTable("KitchenTicket", (string)null);
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.KitchenTicketLine", b =>
+                {
+                    b.Property<Guid>("KitchenTicketLineId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("KitchenTicketId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("KitchenTicketLineId");
+
+                    b.HasIndex("OrganizationId", "OrderId", "OrderLineId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_KitchenTicketLine_Order_OrderLine");
+
+                    b.ToTable("KitchenTicketLine", (string)null);
                 });
 
             modelBuilder.Entity("Naac.Persistence.Entities.MembershipRoleAssignment", b =>
@@ -1346,6 +1977,12 @@ namespace Naac.Persistence.Migrations
                     b.Property<Guid?>("CustomerId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<decimal>("DiscountAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)")
+                        .HasDefaultValue(0m);
+
                     b.Property<Guid>("IdempotencyKey")
                         .HasColumnType("uniqueidentifier");
 
@@ -1400,6 +2037,8 @@ namespace Naac.Persistence.Migrations
 
                     b.HasKey("OrderId");
 
+                    b.HasAlternateKey("OrganizationId", "RestaurantId", "OrderId");
+
                     b.HasIndex("OrganizationId", "BranchId", "OrderNumber")
                         .IsUnique();
 
@@ -1408,7 +2047,7 @@ namespace Naac.Persistence.Migrations
 
                     b.ToTable("Order", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Order_Amounts", "[SubtotalAmount] >= 0 AND [TotalAmount] >= 0");
+                            t.HasCheckConstraint("CK_Order_Amounts", "[SubtotalAmount] >= 0 AND [DiscountAmount] >= 0 AND [TotalAmount] >= 0 AND [TotalAmount] + [DiscountAmount] = [SubtotalAmount]");
 
                             t.HasCheckConstraint("CK_Order_Channel", "[Channel] IN (1,2)");
 
@@ -1420,10 +2059,227 @@ namespace Naac.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Naac.Persistence.Entities.OrderDeliveryCorrection", b =>
+                {
+                    b.Property<Guid>("OrderDeliveryCorrectionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActualDeliveredProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActualDeliveredProductNameSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<Guid?>("ActualDeliveredProductVariantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActualDeliveredVariantNameSnapshot")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OriginalOrderLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReasonCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("ReasonText")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("ReplacementOrderLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RequestHash")
+                        .IsRequired()
+                        .HasColumnType("binary(32)");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("OrderDeliveryCorrectionId");
+
+                    b.HasIndex("OrganizationId", "IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "ReplacementOrderLineId")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "OrderId", "CreatedAtUtc");
+
+                    b.ToTable("OrderDeliveryCorrection", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderDeliveryCorrection_DistinctLines", "[OriginalOrderLineId] <> [ReplacementOrderLineId]");
+
+                            t.HasCheckConstraint("CK_OrderDeliveryCorrection_Quantity", "[Quantity] BETWEEN 1 AND 999");
+
+                            t.HasCheckConstraint("CK_OrderDeliveryCorrection_ReasonCode", "[ReasonCode] COLLATE Latin1_General_100_BIN2 = 'RESTAURANT_DELIVERY_ERROR'");
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.OrderDiscount", b =>
+                {
+                    b.Property<Guid>("OrderDiscountId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("OrderLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Percentage")
+                        .HasPrecision(7, 4)
+                        .HasColumnType("decimal(7,4)");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("OrderDiscountId");
+
+                    b.HasIndex("OrganizationId", "RestaurantId", "BranchId", "OrderId")
+                        .IsUnique()
+                        .HasFilter("[IsActive] = 1 AND [OrderLineId] IS NULL");
+
+                    b.HasIndex("OrganizationId", "RestaurantId", "BranchId", "OrderId", "OrderLineId")
+                        .IsUnique()
+                        .HasFilter("[IsActive] = 1 AND [OrderLineId] IS NOT NULL");
+
+                    b.ToTable("OrderDiscount", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderDiscount_Percentage", "[Percentage] > 0 AND [Percentage] <= 100");
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.OrderDiscountHistory", b =>
+                {
+                    b.Property<Guid>("OrderDiscountHistoryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("DiscountAmountDelta")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<byte>("EventType")
+                        .HasColumnType("tinyint");
+
+                    b.Property<decimal?>("NewPercentage")
+                        .HasPrecision(7, 4)
+                        .HasColumnType("decimal(7,4)");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("OrderDiscountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("OrderLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("PreviousPercentage")
+                        .HasPrecision(7, 4)
+                        .HasColumnType("decimal(7,4)");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("OrderDiscountHistoryId");
+
+                    b.HasIndex("OrganizationId", "BranchId", "OrderId", "OccurredAtUtc");
+
+                    b.ToTable("OrderDiscountHistory", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderDiscountHistory_Event", "([EventType] = 1 AND [PreviousPercentage] IS NULL\r\n    AND [NewPercentage] > 0 AND [NewPercentage] <= 100)\r\nOR ([EventType] = 2 AND [PreviousPercentage] > 0\r\n    AND [PreviousPercentage] <= 100 AND [NewPercentage] > 0 AND [NewPercentage] <= 100)\r\nOR ([EventType] = 3 AND [PreviousPercentage] > 0\r\n    AND [PreviousPercentage] <= 100 AND [NewPercentage] IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Naac.Persistence.Entities.OrderLine", b =>
                 {
                     b.Property<Guid>("OrderLineId")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
@@ -1483,6 +2339,124 @@ namespace Naac.Persistence.Migrations
                             t.HasCheckConstraint("CK_OrderLine_Quantity", "[Quantity] BETWEEN 1 AND 999");
 
                             t.HasCheckConstraint("CK_OrderLine_Status", "[Status] IN (1,2,3,4,5,6)");
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.OrderLineInventoryReservation", b =>
+                {
+                    b.Property<Guid>("OrderLineInventoryReservationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("BaseQuantity")
+                        .HasPrecision(19, 6)
+                        .HasColumnType("decimal(19,6)");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("InventoryItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("InventoryRecipeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("RecipeVersionNumber")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ResolvedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("OrderLineInventoryReservationId");
+
+                    b.HasIndex("OrganizationId", "OrderId", "OrderLineId", "InventoryItemId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_OrderLineInventoryReservation_Order_Line_Item");
+
+                    b.ToTable("OrderLineInventoryReservation", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderLineInventoryReservation_BaseQuantity", "[BaseQuantity] > 0");
+
+                            t.HasCheckConstraint("CK_OrderLineInventoryReservation_Recipe", "([InventoryRecipeId] IS NULL AND [RecipeVersionNumber] IS NULL) OR ([InventoryRecipeId] IS NOT NULL AND [RecipeVersionNumber] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_OrderLineInventoryReservation_RecipeVersion", "[RecipeVersionNumber] IS NULL OR [RecipeVersionNumber] > 0");
+
+                            t.HasCheckConstraint("CK_OrderLineInventoryReservation_Resolution", "([Status] = 1 AND [ResolvedAtUtc] IS NULL) OR ([Status] IN (2,3) AND [ResolvedAtUtc] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_OrderLineInventoryReservation_Status", "[Status] IN (1,2,3)");
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.OrderLineInventoryReservationHistory", b =>
+                {
+                    b.Property<Guid>("OrderLineInventoryReservationHistoryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ChangedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("ChangedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte?>("FromStatus")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid>("OrderLineInventoryReservationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ReasonCode")
+                        .HasMaxLength(40)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("ReasonText")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<byte>("ToStatus")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("OrderLineInventoryReservationHistoryId");
+
+                    b.HasIndex("OrganizationId", "OrderLineInventoryReservationId", "ChangedAtUtc");
+
+                    b.ToTable("OrderLineInventoryReservationHistory", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderLineInventoryReservationHistory_Transition", "([FromStatus] IS NULL AND [ToStatus] = 1) OR ([FromStatus] = 1 AND [ToStatus] IN (2,3))");
                         });
                 });
 
@@ -1872,6 +2846,228 @@ namespace Naac.Persistence.Migrations
                     b.ToTable("OrganizationRolePermission", (string)null);
                 });
 
+            modelBuilder.Entity("Naac.Persistence.Entities.Payment", b =>
+                {
+                    b.Property<Guid>("PaymentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CashSessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ExternalReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Method")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("RecordedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("RecordedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("TableBillId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("TableSessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("PaymentId");
+
+                    b.HasIndex("OrganizationId", "BranchId", "RecordedByUserId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_Payment_Idempotency");
+
+                    b.ToTable("Payment", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Payment_Amount", "[Amount] > 0");
+
+                            t.HasCheckConstraint("CK_Payment_CashSession", "([Method] = 1 AND [CashSessionId] IS NOT NULL)\r\nOR ([Method] IN (2,3) AND [CashSessionId] IS NULL)");
+
+                            t.HasCheckConstraint("CK_Payment_Destination", "([OrderId] IS NOT NULL AND [TableSessionId] IS NULL AND [TableBillId] IS NULL)\r\nOR ([OrderId] IS NULL AND [TableSessionId] IS NOT NULL AND [TableBillId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Payment_Method", "[Method] IN (1,2,3)");
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.PaymentAllocation", b =>
+                {
+                    b.Property<Guid>("PaymentAllocationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("PaymentAllocationId");
+
+                    b.HasAlternateKey("OrganizationId", "BranchId", "PaymentId", "OrderId", "OrderLineId")
+                        .HasName("UQ_PaymentAllocation_Payment_OrderLine");
+
+                    b.ToTable("PaymentAllocation", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentAllocation_Amount", "[Amount] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.PaymentRefund", b =>
+                {
+                    b.Property<Guid>("PaymentRefundId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CashSessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ReasonCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("ReasonText")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("RefundedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("RefundedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("PaymentRefundId");
+
+                    b.HasIndex("OrganizationId", "BranchId", "RefundedByUserId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_PaymentRefund_Idempotency");
+
+                    b.ToTable("PaymentRefund", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentRefund_Amount", "[Amount] > 0");
+
+                            t.HasCheckConstraint("CK_PaymentRefund_OtherReason", "[ReasonCode] <> 'OTHER' OR TRIM(COALESCE([ReasonText],'')) <> ''");
+
+                            t.HasCheckConstraint("CK_PaymentRefund_ReasonCode", "[ReasonCode] COLLATE Latin1_General_100_BIN2 IN ('CUSTOMER_REQUEST','DUPLICATE_ORDER','ITEM_UNAVAILABLE','ORDER_ENTRY_ERROR','PAYMENT_ISSUE','OPERATIONAL_ISSUE','RESTAURANT_DELIVERY_ERROR','SAFETY_OR_FRAUD','OTHER')");
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.PaymentRefundAllocation", b =>
+                {
+                    b.Property<Guid>("PaymentRefundAllocationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PaymentRefundId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("PaymentRefundAllocationId");
+
+                    b.HasIndex("OrganizationId", "BranchId", "PaymentRefundId", "PaymentId", "OrderId", "OrderLineId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_PaymentRefundAllocation_Refund_OrderLine");
+
+                    b.ToTable("PaymentRefundAllocation", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentRefundAllocation_Amount", "[Amount] > 0");
+                        });
+                });
+
             modelBuilder.Entity("Naac.Persistence.Entities.Permission", b =>
                 {
                     b.Property<string>("PermissionKey")
@@ -2092,6 +3288,20 @@ namespace Naac.Persistence.Migrations
                         },
                         new
                         {
+                            PermissionKey = "tables.manage",
+                            Description = "Configurar mesas físicas de la sucursal.",
+                            IsP1 = false,
+                            ModuleCode = "tables"
+                        },
+                        new
+                        {
+                            PermissionKey = "tables.mark_clean",
+                            Description = "Registrar que una mesa terminó de limpiarse.",
+                            IsP1 = false,
+                            ModuleCode = "tables"
+                        },
+                        new
+                        {
                             PermissionKey = "sales.create",
                             Description = "Registrar venta y líneas confirmadas.",
                             IsP1 = false,
@@ -2292,6 +3502,13 @@ namespace Naac.Persistence.Migrations
                             Description = "Corregir entrega de un producto distinto al solicitado, vinculando reposición, motivo y consumos de inventario.",
                             IsP1 = false,
                             ModuleCode = "orders"
+                        },
+                        new
+                        {
+                            PermissionKey = "kitchen.routing.manage",
+                            Description = "Crear, configurar, activar/desactivar estaciones y rutas de preparación por sucursal.",
+                            IsP1 = false,
+                            ModuleCode = "kitchen"
                         });
                 });
 
@@ -2926,6 +4143,11 @@ namespace Naac.Persistence.Migrations
                         },
                         new
                         {
+                            RoleTemplateId = new Guid("012a0000-0000-5000-8000-000000000003"),
+                            PermissionKey = "kitchen.routing.manage"
+                        },
+                        new
+                        {
                             RoleTemplateId = new Guid("012a0000-0000-5000-8000-000000000004"),
                             PermissionKey = "orders.read"
                         },
@@ -2963,6 +4185,11 @@ namespace Naac.Persistence.Migrations
                         {
                             RoleTemplateId = new Guid("012a0000-0000-5000-8000-000000000004"),
                             PermissionKey = "kitchen.tickets.read"
+                        },
+                        new
+                        {
+                            RoleTemplateId = new Guid("012a0000-0000-5000-8000-000000000004"),
+                            PermissionKey = "kitchen.routing.manage"
                         },
                         new
                         {
@@ -3008,6 +4235,16 @@ namespace Naac.Persistence.Migrations
                         {
                             RoleTemplateId = new Guid("012a0000-0000-5000-8000-000000000004"),
                             PermissionKey = "tables.close_session"
+                        },
+                        new
+                        {
+                            RoleTemplateId = new Guid("012a0000-0000-5000-8000-000000000004"),
+                            PermissionKey = "tables.manage"
+                        },
+                        new
+                        {
+                            RoleTemplateId = new Guid("012a0000-0000-5000-8000-000000000004"),
+                            PermissionKey = "tables.mark_clean"
                         },
                         new
                         {
@@ -3207,6 +4444,11 @@ namespace Naac.Persistence.Migrations
                         new
                         {
                             RoleTemplateId = new Guid("012a0000-0000-5000-8000-000000000006"),
+                            PermissionKey = "tables.mark_clean"
+                        },
+                        new
+                        {
+                            RoleTemplateId = new Guid("012a0000-0000-5000-8000-000000000006"),
                             PermissionKey = "kitchen.mark_delivered"
                         },
                         new
@@ -3299,6 +4541,330 @@ namespace Naac.Persistence.Migrations
                             RoleTemplateId = new Guid("012a0000-0000-5000-8000-000000000010"),
                             PermissionKey = "audit.operations.read"
                         });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.TableBill", b =>
+                {
+                    b.Property<Guid>("TableBillId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<short>("Number")
+                        .HasColumnType("smallint");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Status")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)1);
+
+                    b.Property<Guid>("TableSessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("TableBillId");
+
+                    b.HasIndex("OrganizationId", "BranchId", "TableSessionId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_TableBill_Session_Number");
+
+                    b.HasIndex("OrganizationId", "BranchId", "TableSessionId", "Status")
+                        .HasDatabaseName("IX_TableBill_Session_Status");
+
+                    b.ToTable("TableBill", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TableBill_ClosedAt", "([Status] = 1 AND [ClosedAtUtc] IS NULL) OR ([Status] = 2 AND [ClosedAtUtc] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_TableBill_Number", "[Number] > 0");
+
+                            t.HasCheckConstraint("CK_TableBill_Status", "[Status] IN (1,2)");
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.TableBillLine", b =>
+                {
+                    b.Property<Guid>("TableBillLineId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TableBillId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TableSessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("TableBillLineId");
+
+                    b.HasIndex("OrganizationId", "BranchId", "TableBillId", "OrderLineId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_TableBillLine_Bill_OrderLine");
+
+                    b.ToTable("TableBillLine", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TableBillLine_Quantity", "[Quantity] BETWEEN 1 AND 999");
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.TableBillLineHistory", b =>
+                {
+                    b.Property<Guid>("TableBillLineHistoryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("EventType")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid?>("FromTableBillId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TableSessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ToTableBillId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("TableBillLineHistoryId");
+
+                    b.HasIndex("OrganizationId", "BranchId", "TableSessionId", "OccurredAtUtc")
+                        .HasDatabaseName("IX_TableBillLineHistory_Session_OccurredAtUtc");
+
+                    b.ToTable("TableBillLineHistory", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TableBillLineHistory_EventType", "[EventType] IN (1,2,3,4)");
+
+                            t.HasCheckConstraint("CK_TableBillLineHistory_Quantity", "[Quantity] BETWEEN 1 AND 999");
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.TableSession", b =>
+                {
+                    b.Property<Guid>("TableSessionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid?>("ClosedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DiningTableId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("OpenedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("OpenedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Status")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)1);
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("TableSessionId");
+
+                    b.HasIndex("OrganizationId", "BranchId", "DiningTableId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_TableSession_ActiveTable")
+                        .HasFilter("[Status] IN (1,2)");
+
+                    b.HasIndex("OrganizationId", "RestaurantId", "BranchId", "Status", "OpenedAtUtc")
+                        .IsDescending(false, false, false, false, true)
+                        .HasDatabaseName("IX_TableSession_Branch_Status_OpenedAtUtc");
+
+                    b.ToTable("TableSession", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TableSession_ClosedAt", "([Status] = 3 AND [ClosedAtUtc] IS NOT NULL AND [ClosedByUserId] IS NOT NULL) OR ([Status] IN (1,2) AND [ClosedAtUtc] IS NULL AND [ClosedByUserId] IS NULL)");
+
+                            t.HasCheckConstraint("CK_TableSession_Status", "[Status] IN (1,2,3)");
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.TableSessionHistory", b =>
+                {
+                    b.Property<Guid>("TableSessionHistoryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("EventType")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid?>("FromDiningTableId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte?>("NewStatus")
+                        .HasColumnType("tinyint");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte?>("PreviousStatus")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TableSessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ToDiningTableId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("TableSessionHistoryId");
+
+                    b.HasIndex("OrganizationId", "BranchId", "TableSessionId", "OccurredAtUtc")
+                        .HasDatabaseName("IX_TableSessionHistory_Session_OccurredAtUtc");
+
+                    b.ToTable("TableSessionHistory", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TableSessionHistory_EventType", "[EventType] IN (1,2,3,4,5)");
+
+                            t.HasCheckConstraint("CK_TableSessionHistory_MovedTables", "[EventType] <> 2 OR ([FromDiningTableId] IS NOT NULL AND [ToDiningTableId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_TableSessionHistory_Status", "([PreviousStatus] IS NULL OR [PreviousStatus] IN (1,2,3))\r\nAND ([NewStatus] IS NULL OR [NewStatus] IN (1,2,3))");
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.TableSessionOrder", b =>
+                {
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RestaurantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TableSessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("OrganizationId", "RestaurantId", "BranchId", "TableSessionId", "OrderId");
+
+                    b.HasIndex("OrganizationId", "RestaurantId", "BranchId", "OrderId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_TableSessionOrder_Order");
+
+                    b.ToTable("TableSessionOrder", (string)null);
                 });
 
             modelBuilder.Entity("Naac.Persistence.Entities.UnitOfMeasure", b =>
@@ -3581,6 +5147,65 @@ namespace Naac.Persistence.Migrations
                         .HasConstraintName("FK_BranchProduct_Product");
                 });
 
+            modelBuilder.Entity("Naac.Persistence.Entities.CashMovement", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.CashSession", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "CashSessionId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "CashSessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.Payment", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "PaymentId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Naac.Persistence.Entities.PaymentRefund", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "RefundId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "PaymentRefundId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.CashRegister", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.CashSession", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("ClosedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("OpenedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.CashRegister", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "CashRegisterId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "CashRegisterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Naac.Persistence.Entities.Category", b =>
                 {
                     b.HasOne("Naac.Persistence.Entities.Restaurant", null)
@@ -3609,6 +5234,38 @@ namespace Naac.Persistence.Migrations
                         .HasPrincipalKey("OrganizationId", "CustomerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.DiningTable", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.DiningTableStatusHistory", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.DiningTable", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "DiningTableId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "DiningTableId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.TableSession", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "TableSessionId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "TableSessionId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Naac.Persistence.Entities.InventoryBalance", b =>
@@ -3706,6 +5363,12 @@ namespace Naac.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("OrganizationId", "InventoryTransferLineId")
                         .HasPrincipalKey("OrganizationId", "InventoryTransferLineId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Naac.Persistence.Entities.OrderDeliveryCorrection", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "OrderDeliveryCorrectionId")
+                        .HasPrincipalKey("OrganizationId", "OrderDeliveryCorrectionId")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
@@ -3839,6 +5502,125 @@ namespace Naac.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Naac.Persistence.Entities.KitchenRound", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("SentByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "OrderId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.KitchenRoute", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.Category", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "CategoryId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Naac.Persistence.Entities.Product", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "ProductId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "ProductId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Naac.Persistence.Entities.KitchenStation", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "KitchenStationId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "KitchenStationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.KitchenStation", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.KitchenTicket", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.KitchenStation", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "KitchenStationId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "KitchenStationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.KitchenRound", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "OrderId", "KitchenRoundId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "OrderId", "KitchenRoundId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.KitchenTicketLine", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.OrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "OrderId", "OrderLineId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "OrderId", "OrderLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.KitchenTicket", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "OrderId", "KitchenTicketId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "OrderId", "KitchenTicketId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Naac.Persistence.Entities.MembershipRoleAssignment", b =>
                 {
                     b.HasOne("Naac.Persistence.Entities.NaacUser", null)
@@ -3926,19 +5708,119 @@ namespace Naac.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Naac.Persistence.Entities.OrderLine", b =>
+            modelBuilder.Entity("Naac.Persistence.Entities.OrderDeliveryCorrection", b =>
                 {
-                    b.HasOne("Naac.Persistence.Entities.Order", null)
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
                         .WithMany()
-                        .HasForeignKey("OrganizationId", "RestaurantId", "OrderId")
-                        .HasPrincipalKey("OrganizationId", "RestaurantId", "OrderId")
+                        .HasForeignKey("CreatedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("Naac.Persistence.Entities.Product", null)
                         .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "ActualDeliveredProductId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "ActualDeliveredProductId", "ActualDeliveredProductVariantId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "ProductId", "ProductVariantId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Naac.Persistence.Entities.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "OrderId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.OrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "OrderId", "OriginalOrderLineId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "OrderId", "OrderLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.OrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "OrderId", "ReplacementOrderLineId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "OrderId", "OrderLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.OrderDiscount", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "OrderId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.OrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "OrderId", "OrderLineId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "OrderId", "OrderLineId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.OrderDiscountHistory", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "OrderId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.OrderDiscount", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "OrderId", "OrderDiscountId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "OrderId", "OrderDiscountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.OrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "OrderId", "OrderLineId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "OrderId", "OrderLineId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.OrderLine", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.Product", null)
+                        .WithMany()
                         .HasForeignKey("OrganizationId", "RestaurantId", "ProductId")
                         .HasPrincipalKey("OrganizationId", "RestaurantId", "ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "OrderId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "OrderId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -3947,6 +5829,64 @@ namespace Naac.Persistence.Migrations
                         .HasForeignKey("OrganizationId", "RestaurantId", "ProductId", "ProductVariantId")
                         .HasPrincipalKey("OrganizationId", "RestaurantId", "ProductId", "ProductVariantId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.OrderLineInventoryReservation", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "BranchId")
+                        .HasPrincipalKey("OrganizationId", "BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.InventoryItem", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "InventoryItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.InventoryBalance", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "BranchId", "InventoryItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "OrderId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.OrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "OrderId", "OrderLineId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "OrderId", "OrderLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.OrderLineInventoryReservationHistory", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.OrderLineInventoryReservation", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "OrderLineInventoryReservationId")
+                        .HasPrincipalKey("OrganizationId", "OrderLineInventoryReservationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Naac.Persistence.Entities.OrderLineModifier", b =>
@@ -4083,6 +6023,102 @@ namespace Naac.Persistence.Migrations
                     b.Navigation("Role");
                 });
 
+            modelBuilder.Entity("Naac.Persistence.Entities.Payment", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("RecordedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.CashSession", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "CashSessionId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "CashSessionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Naac.Persistence.Entities.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "OrderId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "OrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Naac.Persistence.Entities.TableBill", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "TableSessionId", "TableBillId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "TableSessionId", "TableBillId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.PaymentAllocation", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.Payment", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "PaymentId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.OrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "OrderId", "OrderLineId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "OrderId", "OrderLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.PaymentRefund", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("RefundedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.CashSession", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "CashSessionId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "CashSessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.Payment", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "PaymentId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.PaymentRefundAllocation", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.PaymentAllocation", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "BranchId", "PaymentId", "OrderId", "OrderLineId")
+                        .HasPrincipalKey("OrganizationId", "BranchId", "PaymentId", "OrderId", "OrderLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.PaymentRefund", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "PaymentRefundId", "PaymentId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "PaymentRefundId", "PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Naac.Persistence.Entities.Product", b =>
                 {
                     b.HasOne("Naac.Persistence.Entities.Category", null)
@@ -4176,6 +6212,158 @@ namespace Naac.Persistence.Migrations
                     b.Navigation("Permission");
 
                     b.Navigation("RoleTemplate");
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.TableBill", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.TableSession", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "TableSessionId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "TableSessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.TableBillLine", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.OrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "OrderId", "OrderLineId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "OrderId", "OrderLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.TableSessionOrder", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "TableSessionId", "OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.TableBill", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "TableSessionId", "TableBillId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "TableSessionId", "TableBillId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.TableBillLineHistory", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.TableSession", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "TableSessionId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "TableSessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.OrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "OrderId", "OrderLineId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "OrderId", "OrderLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.TableBill", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "TableSessionId", "FromTableBillId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "TableSessionId", "TableBillId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Naac.Persistence.Entities.TableSessionOrder", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "TableSessionId", "OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.TableBill", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "TableSessionId", "ToTableBillId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "TableSessionId", "TableBillId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.TableSession", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("ClosedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("OpenedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.DiningTable", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "DiningTableId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "DiningTableId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.TableSessionHistory", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.DiningTable", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "FromDiningTableId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "DiningTableId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Naac.Persistence.Entities.TableSession", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "TableSessionId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "TableSessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.DiningTable", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "ToDiningTableId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "DiningTableId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.TableSessionOrder", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "OrderId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Naac.Persistence.Entities.TableSession", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RestaurantId", "BranchId", "TableSessionId")
+                        .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "TableSessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Naac.Persistence.Entities.UserPlatformRoleTemplateAssignment", b =>

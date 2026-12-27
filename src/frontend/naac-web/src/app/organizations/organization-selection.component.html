@@ -36,8 +36,23 @@
         </button>
       }
     </section>
-    @if (canManageRoles() || canManageOrganization() || canUseCatalog() || canUseInventory()) {
+    @if (canManageRoles() || canManageOrganization() || canUseCatalog() || canUseInventory() || canUseOrders() || canUseCash() || canManageKitchenRouting() || canReadKitchenTickets() || canReadTables()) {
       <nav class="organization-actions" aria-label="Administración de la organización">
+        @if (canReadTables()) {
+          <a mat-flat-button routerLink="/organizations/tables">Mesas y cuentas</a>
+        }
+        @if (canReadKitchenTickets()) {
+          <a mat-flat-button routerLink="/organizations/kitchen-board">Tablero KDS</a>
+        }
+        @if (canManageKitchenRouting()) {
+          <a mat-flat-button routerLink="/organizations/kitchen">Estaciones y rutas de cocina</a>
+        }
+        @if (canUseOrders()) {
+          <a mat-flat-button routerLink="/organizations/orders">Pedidos</a>
+        }
+        @if (canUseCash()) {
+          <a mat-flat-button routerLink="/organizations/cash">Caja</a>
+        }
         @if (canUseInventory()) {
           <a mat-flat-button routerLink="/organizations/inventory">Inventario</a>
         }

@@ -1,0 +1,88 @@
+<main class="setup-page">
+  <section class="setup-card" aria-labelledby="setup-title">
+    <p class="eyebrow">NAAC RESTAURANTS</p>
+    <h1 id="setup-title">Configuración inicial</h1>
+
+    @if (loading()) {
+      <p role="status">Consultando el estado de la instalación…</p>
+    } @else if (setupRequired() === false) {
+      <p role="status">
+        Esta instalación ya fue configurada. Inicia sesión para continuar.
+      </p>
+      @if (errorMessage(); as message) {
+        <p class="error-message" role="alert">{{ message }}</p>
+      }
+      <a mat-button routerLink="/login">Ir a iniciar sesión</a>
+    } @else if (setupRequired() === true) {
+      <p class="intro">
+        Crea la primera cuenta propietaria y la organización. La cuenta recibirá el rol
+        Administrador de organización.
+      </p>
+      <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <mat-form-field appearance="outline">
+          <mat-label>Correo electrónico</mat-label>
+          <input matInput type="email" autocomplete="username" formControlName="email" required />
+          @if (form.controls.email.touched && form.controls.email.invalid) {
+            <mat-error>Ingresa un correo válido de hasta 256 caracteres.</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Nombre visible</mat-label>
+          <input matInput autocomplete="name" formControlName="displayName" maxlength="120" required />
+          @if (form.controls.displayName.touched && form.controls.displayName.invalid) {
+            <mat-error>Ingresa un nombre de hasta 120 caracteres.</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Contraseña</mat-label>
+          <input
+            matInput
+            type="password"
+            autocomplete="new-password"
+            formControlName="password"
+            required
+          />
+          <mat-hint>Debe cumplir la política de contraseña de la API.</mat-hint>
+          @if (form.controls.password.touched && form.controls.password.invalid) {
+            <mat-error>Ingresa una contraseña de al menos 6 caracteres.</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Nombre legal de la organización</mat-label>
+          <input matInput formControlName="legalName" maxlength="200" required />
+          @if (form.controls.legalName.touched && form.controls.legalName.invalid) {
+            <mat-error>Ingresa un nombre legal de hasta 200 caracteres.</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Nombre comercial (opcional)</mat-label>
+          <input matInput formControlName="commercialName" maxlength="200" />
+          @if (form.controls.commercialName.touched && form.controls.commercialName.invalid) {
+            <mat-error>El nombre comercial no puede superar 200 caracteres.</mat-error>
+          }
+        </mat-form-field>
+
+        @if (errorMessage(); as message) {
+          <p class="error-message" role="alert">{{ message }}</p>
+        }
+
+        <button mat-flat-button type="submit" [disabled]="submitting()">
+          {{ submitting() ? 'Configurando…' : 'Crear cuenta y organización' }}
+        </button>
+      </form>
+    } @else {
+      @if (errorMessage(); as message) {
+        <p class="error-message" role="alert">{{ message }}</p>
+      }
+      <button mat-button type="button" (click)="loadSetupStatus()">Volver a consultar</button>
+    }
+
+    @if (setupRequired() !== false) {
+      <a class="login-link" routerLink="/login">Volver a iniciar sesión</a>
+    }
+  </section>
+</main>

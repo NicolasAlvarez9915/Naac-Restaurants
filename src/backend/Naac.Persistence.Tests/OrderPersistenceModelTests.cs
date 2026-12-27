@@ -26,6 +26,7 @@ public sealed class OrderPersistenceModelTests
     [InlineData(typeof(OrderLineModifier), "OrderLineModifierId", 3, 1, 1)]
     [InlineData(typeof(OrderStatusHistory), "OrderStatusHistoryId", 2, 2, 1)]
     [InlineData(typeof(OrderLineStatusHistory), "OrderLineStatusHistoryId", 2, 2, 1)]
+    [InlineData(typeof(OrderDeliveryCorrection), "OrderDeliveryCorrectionId", 6, 3, 3)]
     public void PhysicalContract(Type type, string key, int references, int checks, int indexes)
     {
         var entity = _model.FindEntityType(type)!;
@@ -91,13 +92,26 @@ public sealed class OrderPersistenceModelTests
         Assert.True(order.FindProperty(nameof(Order.Version))!.IsConcurrencyToken);
         Assert.Contains(order.GetKeys(), key => key.Properties.Select(p => p.Name)
             .SequenceEqual(new[] { "OrganizationId", "OrderId" }));
+        Assert.Contains(order.GetKeys(), key => key.Properties.Select(p => p.Name)
+            .SequenceEqual(new[] { "OrganizationId", "RestaurantId", "BranchId", "OrderId" }));
 
         var line = _model.FindEntityType(typeof(OrderLine))!;
         Assert.Equal(OrderLineStatus.Open,
             line.FindProperty(nameof(OrderLine.Status))!.GetDefaultValue());
+        Assert.False(line.FindProperty(nameof(OrderLine.BranchId))!.IsNullable);
         Assert.True(line.FindProperty(nameof(OrderLine.ProductVariantId))!.IsNullable);
         Assert.Contains(line.GetKeys(), key => key.Properties.Select(p => p.Name)
             .SequenceEqual(new[] { "OrganizationId", "OrderId", "OrderLineId" }));
+        Assert.Contains(line.GetKeys(), key => key.Properties.Select(p => p.Name)
+            .SequenceEqual(new[]
+            {
+                "OrganizationId", "RestaurantId", "BranchId", "OrderId", "OrderLineId"
+            }));
+        Assert.Contains(line.GetKeys(), key => key.Properties.Select(p => p.Name)
+            .SequenceEqual(new[]
+            {
+                "OrganizationId", "RestaurantId", "BranchId", "OrderId", "OrderLineId"
+            }));
 
         var lineVariantForeignKey = Assert.Single(line.GetForeignKeys(), foreignKey =>
             foreignKey.PrincipalEntityType.ClrType == typeof(ProductVariant));
@@ -113,6 +127,71 @@ public sealed class OrderPersistenceModelTests
                 Assert.Equal(ValueGenerated.OnAddOrUpdate, version.ValueGenerated);
             }
         });
+
+        var correction = _model.FindEntityType(typeof(OrderDeliveryCorrection))!;
+        Assert.Equal("binary(32)", correction.FindProperty(nameof(OrderDeliveryCorrection.RequestHash))!.GetColumnType());
+        Assert.Equal("varchar(40)", correction.FindProperty(nameof(OrderDeliveryCorrection.ReasonCode))!.GetColumnType());
+        Assert.Equal("nvarchar(160)",
+            correction.FindProperty(nameof(OrderDeliveryCorrection.ActualDeliveredProductNameSnapshot))!.GetColumnType());
+        Assert.Equal("nvarchar(160)",
+            correction.FindProperty(nameof(OrderDeliveryCorrection.ActualDeliveredVariantNameSnapshot))!.GetColumnType());
+        Assert.Equal("nvarchar(500)", correction.FindProperty(nameof(OrderDeliveryCorrection.ReasonText))!.GetColumnType());
+        Assert.True(correction.FindProperty(nameof(OrderDeliveryCorrection.ActualDeliveredProductVariantId))!.IsNullable);
+        Assert.True(correction.FindProperty(nameof(OrderDeliveryCorrection.ActualDeliveredVariantNameSnapshot))!.IsNullable);
+        Assert.Equal("rowversion", correction.FindProperty(nameof(OrderDeliveryCorrection.Version))!.GetColumnType());
+        Assert.True(correction.FindProperty(nameof(OrderDeliveryCorrection.Version))!.IsConcurrencyToken);
+        Assert.Contains(correction.GetKeys(), key => key.Properties.Select(property => property.Name)
+            .SequenceEqual(new[] { "OrganizationId", "OrderDeliveryCorrectionId" }));
+        var correctionLineForeignKeys = correction.GetForeignKeys().Where(foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(OrderLine)).ToArray();
+        Assert.Equal(2, correctionLineForeignKeys.Length);
+        Assert.Contains(correctionLineForeignKeys, foreignKey =>
+            foreignKey.Properties.Select(property => property.Name).SequenceEqual(
+                new[] { "OrganizationId", "RestaurantId", "OrderId", "OriginalOrderLineId" }));
+        Assert.Contains(correctionLineForeignKeys, foreignKey =>
+            foreignKey.Properties.Select(property => property.Name).SequenceEqual(
+                new[] { "OrganizationId", "RestaurantId", "OrderId", "ReplacementOrderLineId" }));
+        Assert.Contains(correction.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(Order)
+            && foreignKey.Properties.Select(property => property.Name).SequenceEqual(
+                new[] { "OrganizationId", "RestaurantId", "BranchId", "OrderId" }));
+        Assert.Contains(correction.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(Product)
+            && foreignKey.Properties.Select(property => property.Name).SequenceEqual(
+                new[] { "OrganizationId", "RestaurantId", "ActualDeliveredProductId" }));
+        Assert.Contains(correction.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(ProductVariant)
+            && foreignKey.Properties.Select(property => property.Name).SequenceEqual(
+                new[]
+                {
+                    "OrganizationId", "RestaurantId", "ActualDeliveredProductId",
+                    "ActualDeliveredProductVariantId"
+                }));
+        Assert.Contains(correction.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(NaacUser)
+            && foreignKey.Properties.Select(property => property.Name)
+                .SequenceEqual(new[] { "CreatedByUserId" }));
+        Assert.DoesNotContain(correction.GetIndexes(), index =>
+            index.Properties.Any(property => property.Name == nameof(OrderDeliveryCorrection.OriginalOrderLineId))
+            && index.IsUnique);
+        Assert.Contains(correction.GetIndexes(), index => index.IsUnique
+            && index.Properties.Select(property => property.Name)
+                .SequenceEqual(new[] { "OrganizationId", "IdempotencyKey" }));
+        Assert.Contains(correction.GetIndexes(), index => index.IsUnique
+            && index.Properties.Select(property => property.Name)
+                .SequenceEqual(new[] { "OrganizationId", "ReplacementOrderLineId" }));
+        Assert.Contains(correction.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name).SequenceEqual(
+                new[] { "OrganizationId", "OrderId", "CreatedAtUtc" }));
+        var correctionQuantityCheck = Assert.Single(correction.GetCheckConstraints(), check =>
+            check.Name == "CK_OrderDeliveryCorrection_Quantity");
+        Assert.Contains("[Quantity] BETWEEN 1 AND 999", correctionQuantityCheck.Sql);
+        var correctionDistinctLinesCheck = Assert.Single(correction.GetCheckConstraints(), check =>
+            check.Name == "CK_OrderDeliveryCorrection_DistinctLines");
+        Assert.Equal("[OriginalOrderLineId] <> [ReplacementOrderLineId]", correctionDistinctLinesCheck.Sql);
+        var correctionReasonCheck = Assert.Single(correction.GetCheckConstraints(), check =>
+            check.Name == "CK_OrderDeliveryCorrection_ReasonCode");
+        Assert.Contains("RESTAURANT_DELIVERY_ERROR", correctionReasonCheck.Sql);
     }
 
     [Theory]

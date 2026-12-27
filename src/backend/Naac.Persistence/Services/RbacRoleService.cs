@@ -253,6 +253,24 @@ public sealed class RbacRoleService(NaacDbContext dbContext)
         await using var transaction = await dbContext.Database.BeginTransactionAsync(
             IsolationLevel.Serializable,
             cancellationToken);
+        var role = await BootstrapOrganizationAdminWithinTransactionAsync(
+            organizationId,
+            userId,
+            cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return role;
+    }
+
+    public async Task<OrganizationRole> BootstrapOrganizationAdminWithinTransactionAsync(
+        Guid organizationId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        if (dbContext.Database.IsRelational() && dbContext.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException(
+                "Organization-admin bootstrap requires the caller's transaction.");
+        }
 
         var organization = await dbContext.Organizations
             .SingleOrDefaultAsync(item => item.OrganizationId == organizationId, cancellationToken)
@@ -328,7 +346,6 @@ public sealed class RbacRoleService(NaacDbContext dbContext)
             });
 
         await dbContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
         return role;
     }
 

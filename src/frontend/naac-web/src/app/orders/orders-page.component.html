@@ -1,0 +1,717 @@
+<main>
+  <header>
+    <div>
+      <p class="eyebrow">NAAC RESTAURANTS · {{ organizationName() }}</p>
+      <h1>Pedidos de mostrador</h1>
+    </div>
+    <a mat-button routerLink="/organizations">Cambiar organización</a>
+  </header>
+
+  @if (loadingContext()) {
+    <p role="status">Cargando sucursales autorizadas…</p>
+  } @else if (contextError()) {
+    <p role="alert">{{ contextError() }}</p>
+    <button mat-button (click)="loadContext()">Actualizar</button>
+  } @else if (restaurants().length === 0) {
+    <section class="empty">
+      <h2>No hay sucursales con acceso a pedidos</h2>
+      <p>Solicita al administrador los permisos de lectura o creación de pedidos.</p>
+    </section>
+  } @else {
+    <div class="fields">
+      <label>
+        Restaurante
+        <select
+          #restaurantSelect
+          [value]="selectedRestaurantId()"
+          [disabled]="creating() || deliveringLineId() !== null || cancellingLineId() !== null || correctingLineId() !== null || paymentAttemptPending()"
+          (change)="changeRestaurant(restaurantSelect.value)"
+        >
+          @for (restaurant of restaurants(); track restaurant.restaurantId) {
+            <option [value]="restaurant.restaurantId">{{ restaurant.name }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Sucursal
+        <select
+          #branchSelect
+          [value]="selectedBranchId()"
+          [disabled]="creating() || deliveringLineId() !== null || cancellingLineId() !== null || correctingLineId() !== null || paymentAttemptPending()"
+          (change)="selectBranch(selectedRestaurantId(), branchSelect.value)"
+        >
+          @for (restaurant of restaurants(); track restaurant.restaurantId) {
+            @if (restaurant.restaurantId === selectedRestaurantId()) {
+              @for (branch of restaurant.branches; track branch.branchId) {
+                <option [value]="branch.branchId">{{ branch.name }}</option>
+              }
+            }
+          }
+        </select>
+      </label>
+    </div>
+
+    @if (selectedBranch(); as branch) {
+      <p class="capabilities">
+        @if (branch.canCreate) { Puedes crear pedidos. }
+        @else if (branch.canRead) { Solo lectura de pedidos. }
+        @else if (branch.canCorrectDeliveryError) { Puedes corregir entregas equivocadas. }
+        @if (branch.canRead) { Puedes consultar pedidos abiertos y su detalle. }
+      </p>
+    }
+    @if (loadingSale()) { <p role="status">Cargando catálogo de venta…</p> }
+    @if (saleError()) { <p role="alert">{{ saleError() }}</p> }
+    @if (loadingDeliveryCorrectionCatalog()) {
+      <p role="status">Cargando catálogo de reposición…</p>
+    }
+    @if (deliveryCorrectionCatalogError()) {
+      <p role="alert">{{ deliveryCorrectionCatalogError() }}</p>
+      <button mat-button type="button" (click)="reloadDeliveryCorrectionCatalog()">
+        Actualizar catálogo de reposición
+      </button>
+    }
+
+    @if (canCreate()) {
+      <section aria-labelledby="create-heading">
+        <h2 id="create-heading">Nuevo pedido · {{ orderChannel() }}</h2>
+        @if (products().length === 0 && !loadingSale()) {
+          <p>No hay productos publicados y disponibles para esta sucursal.</p>
+        } @else {
+          <form (submit)="$event.preventDefault(); addOrUpdateLine()">
+            <label>
+              Canal del pedido
+              <select
+                id="order-channel"
+                #channelSelect
+                [value]="orderChannel()"
+                [disabled]="creating()"
+                (change)="changeOrderChannel(channelSelect.value === 'DineIn' ? 'DineIn' : 'Counter')"
+              >
+                <option value="Counter">Counter</option>
+                <option value="DineIn">DineIn · Mesa</option>
+              </select>
+            </label>
+            @if (orderChannel() === 'DineIn') {
+              @if (loadingTablesContext()) {
+                <p role="status">Cargando sesiones de mesas…</p>
+              } @else if (tablesContextError()) {
+                <p role="alert">{{ tablesContextError() }}</p>
+                <button mat-button type="button" (click)="reloadTablesContext()">
+                  Actualizar sesiones
+                </button>
+                <a mat-button routerLink="/organizations/tables">Ir a Mesas y cuentas</a>
+              } @else if (!canReadTables()) {
+                <p role="alert">
+                  Esta sucursal no tiene acceso de lectura de mesas. Cambia a Counter o solicita
+                  acceso a Mesas y cuentas.
+                </p>
+                <a mat-button routerLink="/organizations/tables">Ir a Mesas y cuentas</a>
+              } @else if (tableSessionOptions().length === 0) {
+                <p role="status">
+                  No hay sesiones abiertas en esta sucursal. Cambia a Counter o abre una sesión en
+                  Mesas y cuentas.
+                </p>
+                <a mat-button routerLink="/organizations/tables">Ir a Mesas y cuentas</a>
+              } @else {
+                <label>
+                  Mesa y sesión
+                  <select
+                    id="table-session"
+                    #tableSessionSelect
+                    [value]="selectedTableSessionId()"
+                    [disabled]="creating()"
+                    (change)="selectTableSession(tableSessionSelect.value)"
+                  >
+                    <option value="">Selecciona una sesión</option>
+                    @for (tableSession of tableSessionOptions(); track tableSession.tableSessionId) {
+                      <option [value]="tableSession.tableSessionId">
+                        {{ tableSession.tableCode }} · {{ tableSession.tableName }} ·
+                        {{ tableSession.status }}
+                      </option>
+                    }
+                  </select>
+                </label>
+                @if (!selectedTableSession()) {
+                  <p role="status">Selecciona una sesión activa antes de crear el pedido.</p>
+                }
+              }
+            }
+            @if (canReadCustomers()) {
+              <section aria-label="Cliente registrado opcional">
+                @if (selectedCustomer(); as customer) {
+                  <p>Cliente seleccionado: <strong>{{ customer.displayName }}</strong></p>
+                  <button mat-button type="button" (click)="continueAsGuest()">
+                    Quitar cliente y continuar como invitado
+                  </button>
+                } @else {
+                  <label>
+                    Buscar cliente registrado (opcional)
+                    <input
+                      maxlength="80"
+                      [value]="customerQuery()"
+                      (input)="customerQuery.set($any($event.target).value)"
+                    />
+                  </label>
+                  <button
+                    mat-button
+                    type="button"
+                    [disabled]="loadingCustomers() || creating()"
+                    (click)="searchCustomers()"
+                  >
+                    {{ loadingCustomers() ? 'Buscando…' : 'Buscar cliente' }}
+                  </button>
+                  @if (customerError()) { <p role="alert">{{ customerError() }}</p> }
+                  @for (customer of customerCandidates(); track customer.customerId) {
+                    <button
+                      mat-button
+                      type="button"
+                      (click)="chooseCustomer(customer)"
+                    >
+                      {{ customer.displayName }}
+                    </button>
+                  } @empty {
+                    @if (customerCandidates().length === 0 && customerQuery().trim().length >= 2) {
+                      <p>No hay clientes elegibles para esa búsqueda.</p>
+                    }
+                  }
+                }
+              </section>
+            }
+            <label>
+              Producto
+              <select
+                id="order-product"
+                #productSelect
+                [value]="productId()"
+                (change)="changeProduct(productSelect.value)"
+              >
+                <option value="">Selecciona un producto</option>
+                @for (product of products(); track product.productId) {
+                  <option [value]="product.productId">
+                    {{ product.name }} · {{ product.categoryName }}
+                  </option>
+                }
+              </select>
+            </label>
+            @if (selectedProduct(); as product) {
+              @if (product.variants.length > 0) {
+                <label>
+                  Variante
+                  <select
+                    id="order-variant"
+                    #variantSelect
+                    [value]="variantId()"
+                    (change)="variantId.set(variantSelect.value); invalidateAttempt()"
+                  >
+                    <option value="">Selecciona una variante</option>
+                    @for (variant of product.variants; track variant.productVariantId) {
+                      <option [value]="variant.productVariantId">
+                        {{ variant.name }} · {{ cop(variant.amount) }}
+                      </option>
+                    }
+                  </select>
+                </label>
+              } @else if (product.baseAmount !== null) {
+                <p>Precio base: <strong>{{ cop(product.baseAmount) }}</strong></p>
+              }
+              @for (group of product.modifierGroups; track group.modifierGroupId) {
+                <fieldset>
+                  <legend>
+                    {{ group.name }} · Selecciona de {{ group.minimumSelections }} a
+                    {{ group.maximumSelections }}
+                  </legend>
+                  @for (option of group.options; track option.modifierOptionId) {
+                    <label class="option">
+                      <input
+                        type="checkbox"
+                        [checked]="selectedOptionIds().includes(option.modifierOptionId)"
+                        (change)="toggleOption(option.modifierOptionId, $any($event.target).checked)"
+                      />
+                      {{ option.name }} · + {{ cop(option.amount) }}
+                    </label>
+                  }
+                </fieldset>
+              }
+            }
+            <div class="fields">
+              <label>
+                Cantidad
+                <input
+                  type="number"
+                  min="1"
+                  max="999"
+                  step="1"
+                  [value]="quantity()"
+                  (input)="quantity.set(+$any($event.target).value); invalidateAttempt()"
+                />
+              </label>
+              <label>
+                Nota de preparación
+                <input
+                  maxlength="500"
+                  [value]="lineNote()"
+                  (input)="lineNote.set($any($event.target).value); invalidateAttempt()"
+                />
+              </label>
+            </div>
+            @if (notice()) { <p role="status">{{ notice() }}</p> }
+            <button mat-flat-button type="submit" [disabled]="creating() || loadingSale()">
+              {{ editingDraftId() ? 'Actualizar línea' : 'Agregar línea' }}
+            </button>
+            @if (editingDraftId()) {
+              <button mat-button type="button" (click)="resetLineEditor()">Cancelar edición</button>
+            }
+          </form>
+
+          <h3>Borrador ({{ draftLines().length }} líneas)</h3>
+          @for (line of draftLines(); track line.draftId) {
+            <article>
+              <h4>{{ line.productName }} @if (line.variantName) { · {{ line.variantName }} }</h4>
+              <p>Cantidad: {{ line.quantity }}</p>
+              @if (line.optionNames.length) { <p>Opciones: {{ selectedOptionNames(line) }}</p> }
+              @if (line.note) { <p>Nota: {{ line.note }}</p> }
+              <button mat-button type="button" (click)="editLine(line)">Editar</button>
+              <button mat-button type="button" (click)="removeLine(line.draftId)">Quitar</button>
+            </article>
+          } @empty {
+            <p>Aún no agregas líneas al pedido.</p>
+          }
+          <label>
+            Nota del pedido
+            <textarea
+              maxlength="500"
+              rows="2"
+              [value]="orderNote()"
+              (input)="orderNote.set($any($event.target).value); invalidateAttempt()"
+            ></textarea>
+          </label>
+          <p>El servidor calculará y devolverá el total COP antes de confirmar el pedido.</p>
+          <button
+            mat-flat-button
+            type="button"
+            [disabled]="creating() || draftLines().length === 0 ||
+              (orderChannel() === 'DineIn' &&
+                (loadingTablesContext() || !canReadTables() || !selectedTableSession()))"
+            (click)="sendOrder()"
+          >
+            {{ creating() ? 'Creando pedido…' : 'Crear pedido' }}
+          </button>
+        }
+      </section>
+    }
+
+    @if (orderError()) { <p role="alert">{{ orderError() }}</p> }
+    @if (orderRefreshAvailable()) {
+      <button mat-button type="button" (click)="refreshSelectedOrder()">Actualizar pedido</button>
+    }
+    @if (notice()) { <p role="status">{{ notice() }}</p> }
+
+    @if (canRead()) {
+      <section aria-labelledby="orders-heading">
+        <h2 id="orders-heading">Pedidos recientes</h2>
+        <button mat-button [disabled]="loadingOrders()" (click)="loadOrders(true)">Actualizar</button>
+        @if (loadingOrders()) { <p role="status">Cargando pedidos…</p> }
+        @for (order of orders(); track order.orderId) {
+          <article>
+            <h3>Pedido #{{ order.orderNumber }} · {{ order.status }}</h3>
+            <p>
+              {{ order.createdAtUtc | date: 'short' }} · {{ order.channel }} ·
+              {{ cop(order.totalAmount) }}
+            </p>
+            @if (order.tableSessionId) {
+              <p>Sesión de mesa: {{ order.tableSessionId }}</p>
+            }
+            <button mat-button [disabled]="paymentAttemptPending()" (click)="selectOrder(order.orderId)">Ver detalle</button>
+          </article>
+        } @empty {
+          @if (!loadingOrders() && !orderError()) { <p>No hay pedidos en esta sucursal.</p> }
+        }
+        @if (nextCursor()) {
+          <button mat-button [disabled]="loadingOrders()" (click)="loadMore()">Cargar más</button>
+        }
+      </section>
+    }
+
+    @if (selectedOrder(); as order) {
+      <section aria-labelledby="detail-heading">
+        <h2 id="detail-heading">Pedido #{{ order.orderNumber }} · {{ order.status }}</h2>
+        <p>Canal: {{ order.channel }}</p>
+        @if (order.tableSessionId) {
+          <p>Sesión de mesa: {{ order.tableSessionId }}</p>
+        }
+        <p>Total: <strong>{{ cop(order.totalAmount) }}</strong></p>
+        @if (order.channel === 'Counter') {
+          <button
+            mat-stroked-button
+            type="button"
+            [attr.aria-expanded]="counterPaymentPanelOpen()"
+            [disabled]="paymentAttemptPending() && counterPaymentPanelOpen()"
+            (click)="toggleCounterPaymentPanel()"
+          >
+            {{ counterPaymentPanelOpen() ? 'Ocultar descuentos y pagos' : 'Descuentos y pagos' }}
+          </button>
+          @if (paymentAttemptPending()) {
+            <p class="warning" role="status">
+              Hay un cobro con resultado desconocido. Mantén este pedido abierto y reintenta
+              exactamente la misma operación para resolverlo.
+            </p>
+          }
+          <app-counter-payment-panel
+            [hidden]="!counterPaymentPanelOpen()"
+            [organizationId]="session.selectedOrganizationId() ?? ''"
+            [restaurantId]="selectedRestaurantId()"
+            [branchId]="selectedBranchId()"
+            [order]="order"
+            [open]="counterPaymentPanelOpen()"
+            [refreshVersion]="paymentPanelRefreshVersion()"
+            (orderUpdated)="onCounterOrderUpdated($event)"
+            (paymentAttemptPendingChange)="onCounterPaymentAttemptPendingChange($event)"
+          />
+        }
+        @if (cancellationResult(); as result) {
+          @if (result.orderId === order.orderId) {
+            <p role="status">
+              Estado confirmado por la API: línea {{ result.lineStatus }} · pedido {{ result.orderStatus }}.
+            </p>
+            @if (cancellationPaymentSummary(); as summary) {
+              @if (summary.orderId === order.orderId) {
+                <p>
+                  Resumen de pagos actualizado: pagado {{ cop(summary.paidAmount) }} ·
+                  saldo {{ cop(summary.balanceAmount) }}.
+                </p>
+              }
+            }
+            @for (summary of cancellationBillSummaries(); track summary.tableBillId) {
+              <p>
+                Cuenta DineIn #{{ summary.billNumber }} actualizada:
+                pagado {{ cop(summary.paidAmount) }} · saldo {{ cop(summary.balanceAmount) }}.
+              </p>
+            }
+          }
+        }
+        @if (deliveryCorrectionResult(); as result) {
+          @if (result.orderId === order.orderId) {
+            <p role="status">
+              Corrección {{ result.correctionId }} confirmada: {{ result.quantity }} unidades,
+              reposición {{ result.replacementLineStatus }}, pedido {{ result.orderStatus }}.
+              Total {{ cop(result.totalAmount) }}; pago {{ result.paymentStatus }}.
+            </p>
+          }
+        }
+        @if (canSubmitOrder(order)) {
+          <button
+            mat-flat-button
+            type="button"
+            [disabled]="submitting()"
+            (click)="submitOrder(order)"
+          >
+            {{ submitting() ? 'Enviando a cocina...' : 'Enviar a cocina' }}
+          </button>
+        }
+        @if (submissionResult(); as result) {
+          @if (result.orderId === order.orderId) {
+            <section aria-label="Resultado del envio a cocina">
+              <h3>Ronda {{ result.roundNumber }} enviada</h3>
+              @for (ticket of result.tickets; track ticket.kitchenTicketId) {
+                <article>
+                  <h4>{{ ticket.stationName }} - {{ ticket.stationCode }}</h4>
+                  <ul>
+                    @for (line of ticket.lines; track line.orderLineId) {
+                      <li>
+                        {{ line.productName }}
+                        @if (line.variantName) { - {{ line.variantName }} }
+                        - {{ line.quantity }}
+                      </li>
+                    }
+                  </ul>
+                </article>
+              }
+              @if (order.paymentStatus === 'Unpaid') {
+                <p>El pedido sigue pendiente de pago.</p>
+              } @else {
+                <p>El estado de pago del pedido no cambió: {{ order.paymentStatus }}.</p>
+              }
+            </section>
+          }
+        }
+        @for (line of order.lines ?? []; track line.orderLineId) {
+          <article>
+            <h3>{{ line.productName }} @if (line.variantName) { · {{ line.variantName }} }</h3>
+            @if (isDeliveryCorrectionReplacement(order, line)) {
+              <p class="no-charge-badge">Reposición sin cargo</p>
+            }
+            <p>Estado: {{ line.status }}</p>
+            <p>Precio de producto por unidad: {{ cop(line.unitAmount) }} · Cantidad: {{ line.quantity }}</p>
+            @for (modifier of line.modifiers; track modifier.modifierOptionId) {
+              <p>{{ modifier.groupName }}: {{ modifier.optionName }} · + {{ cop(modifier.unitAmount) }}</p>
+            }
+            <p>Total de línea: <strong>{{ cop(line.lineTotalAmount) }}</strong></p>
+            @if (line.note) { <p>Nota: {{ line.note }}</p> }
+            @for (correction of line.deliveryCorrections ?? []; track correction.correctionId) {
+              <section class="correction-link" aria-label="Detalle de corrección de entrega">
+                <h4>Corrección por entrega equivocada</h4>
+                <p>
+                  Línea original {{ correction.originalOrderLineId }} → reposición
+                  {{ correction.replacementOrderLineId }}.
+                </p>
+                <p>
+                  El cliente recibió {{ correction.actualDeliveredProductName }}
+                  @if (correction.actualDeliveredVariantName) {
+                    · {{ correction.actualDeliveredVariantName }}
+                  }.
+                </p>
+                @if (correction.reasonText) { <p>Detalle: {{ correction.reasonText }}</p> }
+              </section>
+            }
+            @if (shouldExplainPaidCancellation(order, line)) {
+              <p class="warning">
+                Cancelar no devuelve ni modifica pagos. Los pagos Cash se pueden reembolsar por
+                separado después; si esta línea tiene pagos Card o BankTransfer, la API exige
+                además orders.correct_paid_non_cash.
+              </p>
+            }
+            @if (canCancelLine(order, line)) {
+              <button
+                mat-button
+                type="button"
+                [disabled]="cancellingLineId() !== null || deliveringLineId() !== null"
+                (click)="openCancellationDialog(order, line)"
+              >
+                {{ cancellingLineId() === line.orderLineId ? 'Cancelando…' : 'Cancelar línea' }}
+              </button>
+            }
+            @if (canCorrectDelivery(order, line)) {
+              <button
+                mat-flat-button
+                type="button"
+                [disabled]="correctingLineId() !== null || cancellingLineId() !== null || deliveringLineId() !== null"
+                (click)="openDeliveryCorrectionDialog(order, line)"
+              >
+                {{ correctingLineId() === line.orderLineId ? 'Registrando corrección…' : 'Corregir entrega equivocada' }}
+              </button>
+            }
+            @if (line.status === 'Ready' && canMarkDelivered()) {
+              @if (line.kitchenTicketId) {
+                <button
+                  mat-flat-button
+                  type="button"
+                  [disabled]="deliveringLineId() !== null"
+                  (click)="markDelivered(order, line)"
+                >
+                  {{ deliveringLineId() === line.orderLineId ? 'Registrando entrega…' : 'Marcar entregada' }}
+                </button>
+              } @else {
+                <p role="alert">No se encontró la comanda asociada a esta línea lista.</p>
+              }
+            }
+          </article>
+        }
+      </section>
+    }
+  }
+</main>
+
+<dialog
+  #cancelLineDialog
+  aria-labelledby="cancel-line-heading"
+  (cancel)="preventCancellationWhilePending($event)"
+  (close)="onCancellationDialogClosed()"
+>
+  @if (cancellationDialogLine(); as line) {
+    @if (selectedOrder(); as order) {
+      <form (submit)="$event.preventDefault(); cancelSelectedLine(order)">
+        <h2 id="cancel-line-heading">Cancelar línea del pedido #{{ order.orderNumber }}</h2>
+        @if (line.status === 'Preparing' || line.status === 'Ready') {
+          <p class="warning">
+            Esta línea está en preparación o lista. Al cancelarla, toda la cantidad reservada
+            se registrará como merma y se descontará del inventario.
+          </p>
+        }
+        <label for="cancellation-reason">Motivo de cancelación</label>
+        <select
+          id="cancellation-reason"
+          required
+          [value]="cancellationReasonCode()"
+          [disabled]="cancellingLineId() !== null"
+          (change)="setCancellationReasonCode($any($event.target).value)"
+        >
+          <option value="">Selecciona un motivo</option>
+          @for (reason of cancellationReasons; track reason.code) {
+            <option [value]="reason.code">{{ reason.label }}</option>
+          }
+        </select>
+        <label for="cancellation-reason-text">
+          Detalle (opcional, obligatorio para «Otro motivo»)
+        </label>
+        <textarea
+          id="cancellation-reason-text"
+          maxlength="500"
+          rows="3"
+          [value]="cancellationReasonText()"
+          [disabled]="cancellingLineId() !== null"
+          (input)="cancellationReasonText.set($any($event.target).value)"
+        ></textarea>
+        @if (cancellationDialogError()) {
+          <p role="alert">{{ cancellationDialogError() }}</p>
+        }
+        <div class="dialog-actions">
+          <button
+            mat-button
+            type="button"
+            [disabled]="cancellingLineId() !== null"
+            (click)="closeCancellationDialog()"
+          >
+            Volver
+          </button>
+          <button mat-flat-button type="submit" [disabled]="cancellingLineId() !== null">
+            {{ cancellingLineId() ? 'Cancelando…' : 'Confirmar cancelación' }}
+          </button>
+        </div>
+      </form>
+    }
+  }
+</dialog>
+
+<dialog
+  #deliveryCorrectionDialog
+  aria-labelledby="delivery-correction-heading"
+  (cancel)="preventDeliveryCorrectionWhilePending($event)"
+  (close)="onDeliveryCorrectionDialogClosed()"
+>
+  @if (deliveryCorrectionDialogLine(); as line) {
+    @if (selectedOrder(); as order) {
+      <form (submit)="$event.preventDefault(); correctSelectedDelivery(order)">
+        <h2 id="delivery-correction-heading">Reposición por entrega equivocada</h2>
+        <p class="warning" id="delivery-correction-safety">
+          Usa esta corrección solo si el restaurante entregó un producto diferente al solicitado;
+          no es para arrepentimiento. Solicita la devolución del producto recibido cuando sea
+          posible y seguro.
+        </p>
+        <p>
+          Cantidad de la línea original: <strong>{{ line.quantity }}</strong> (no editable).
+          El precio y el pago original no cambian. La reposición no genera cobros ni devoluciones,
+          aunque tenga otro precio.
+        </p>
+        <label for="actual-delivered-product">Producto que realmente recibió el cliente</label>
+        <select
+          id="actual-delivered-product"
+          required
+          [value]="actualDeliveredProductId()"
+          [disabled]="correctingLineId() !== null"
+          (change)="changeActualDeliveredProduct($any($event.target).value)"
+        >
+          <option value="">Selecciona un producto</option>
+          @for (product of deliveryCorrectionProducts(); track product.productId) {
+            <option [value]="product.productId">{{ product.name }} · {{ product.categoryName }}</option>
+          }
+        </select>
+        @if (actualDeliveredProduct(); as actualProduct) {
+          @if (actualProduct.variants.length > 0) {
+            <label for="actual-delivered-variant">Variante realmente entregada</label>
+            <select
+              id="actual-delivered-variant"
+              required
+              [value]="actualDeliveredProductVariantId()"
+              [disabled]="correctingLineId() !== null"
+              (change)="actualDeliveredProductVariantId.set($any($event.target).value); invalidateDeliveryCorrectionAttempt()"
+            >
+              <option value="">Selecciona una variante</option>
+              @for (variant of actualProduct.variants; track variant.productVariantId) {
+                <option [value]="variant.productVariantId">{{ variant.name }}</option>
+              }
+            </select>
+          }
+        }
+        <label for="replacement-product">Producto correcto de reposición</label>
+        <select
+          id="replacement-product"
+          required
+          [value]="replacementProductId()"
+          [disabled]="correctingLineId() !== null"
+          (change)="changeReplacementProduct($any($event.target).value)"
+        >
+          <option value="">Selecciona un producto</option>
+          @for (product of deliveryCorrectionProducts(); track product.productId) {
+            <option [value]="product.productId">{{ product.name }} · {{ product.categoryName }}</option>
+          }
+        </select>
+        @if (replacementProduct(); as product) {
+          @if (product.variants.length > 0) {
+            <label for="replacement-variant">Variante de reposición</label>
+            <select
+              id="replacement-variant"
+              required
+              [value]="replacementProductVariantId()"
+              [disabled]="correctingLineId() !== null"
+              (change)="replacementProductVariantId.set($any($event.target).value); invalidateDeliveryCorrectionAttempt()"
+            >
+              <option value="">Selecciona una variante</option>
+              @for (variant of product.variants; track variant.productVariantId) {
+                <option [value]="variant.productVariantId">{{ variant.name }}</option>
+              }
+            </select>
+          }
+          @for (group of product.modifierGroups; track group.modifierGroupId) {
+            <fieldset>
+              <legend>
+                {{ group.name }} · selecciona de {{ group.minimumSelections }} a
+                {{ group.maximumSelections }}
+              </legend>
+              @for (option of group.options; track option.modifierOptionId) {
+                <label class="option">
+                  <input
+                    type="checkbox"
+                    [checked]="replacementModifierOptionIds().includes(option.modifierOptionId)"
+                    [disabled]="correctingLineId() !== null"
+                    (change)="toggleReplacementOption(option.modifierOptionId, $any($event.target).checked)"
+                  />
+                  {{ option.name }}
+                </label>
+              }
+            </fieldset>
+          }
+        }
+        <label for="replacement-note">Nota de preparación (opcional)</label>
+        <textarea
+          id="replacement-note"
+          maxlength="500"
+          rows="2"
+          [value]="replacementNote()"
+          [disabled]="correctingLineId() !== null"
+          (input)="replacementNote.set($any($event.target).value); invalidateDeliveryCorrectionAttempt()"
+        ></textarea>
+        <label for="delivery-correction-reason">Detalle del motivo (opcional)</label>
+        <textarea
+          id="delivery-correction-reason"
+          maxlength="500"
+          rows="2"
+          [value]="deliveryCorrectionReasonText()"
+          [disabled]="correctingLineId() !== null"
+          (input)="deliveryCorrectionReasonText.set($any($event.target).value); invalidateDeliveryCorrectionAttempt()"
+        ></textarea>
+        @if (deliveryCorrectionDialogError()) {
+          <p role="alert">{{ deliveryCorrectionDialogError() }}</p>
+        }
+        @if (orderRefreshAvailable()) {
+          <p>El pedido puede haber cambiado. Actualízalo antes de reintentar.</p>
+          <button mat-button type="button" (click)="refreshSelectedOrder()">
+            Actualizar pedido
+          </button>
+        }
+        <div class="dialog-actions">
+          <button
+            mat-button
+            type="button"
+            [disabled]="correctingLineId() !== null"
+            (click)="closeDeliveryCorrectionDialog()"
+          >
+            Volver
+          </button>
+          <button mat-flat-button type="submit" [disabled]="correctingLineId() !== null">
+            {{ correctingLineId() ? 'Registrando…' : 'Registrar reposición sin cargo' }}
+          </button>
+        </div>
+      </form>
+    }
+  }
+</dialog>

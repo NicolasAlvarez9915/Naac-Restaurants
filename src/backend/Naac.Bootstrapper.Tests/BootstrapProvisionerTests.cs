@@ -29,12 +29,37 @@ public sealed class BootstrapProvisionerTests
         Assert.DoesNotContain(secret, target.ConfirmationPhrase, StringComparison.Ordinal);
     }
 
+    private static async Task<Guid> SeedOrganizationAdminTemplateAsync(NaacDbContext dbContext)
+    {
+        var template = await dbContext.RoleTemplates
+            .AsNoTracking()
+            .SingleAsync(item => item.Code == "organization-admin");
+        return template.RoleTemplateId;
+    }
+
     [Fact]
     public void MissingOrIncompleteConnectionStringIsRejectedWithoutExposingIt()
     {
         Assert.Throws<BootstrapperException>(() => BootstrapDatabaseTarget.FromConnectionString(null));
         Assert.Throws<BootstrapperException>(() =>
             BootstrapDatabaseTarget.FromConnectionString("Server=localhost;Password=private-value"));
+    }
+
+    private sealed class FailOrganizationAuditWriteInterceptor : SaveChangesInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (eventData.Context?.ChangeTracker.Entries<OrganizationAuditEvent>()
+                .Any(entry => entry.State == EntityState.Added) == true)
+            {
+                throw new InjectedWriteException();
+            }
+
+            return base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
     }
 
     [Theory]
@@ -100,6 +125,93 @@ public sealed class BootstrapProvisionerTests
         Assert.Equal(1, await host.DbContext.Users.CountAsync());
         Assert.Equal(1, await host.DbContext.Organizations.CountAsync());
         Assert.Equal(1, await host.DbContext.OrganizationMemberships.CountAsync());
+    }
+
+    [Fact]
+    public async Task InitialOrganizationSetupCreatesOwnerAndOrganizationAdminAtomically()
+    {
+        await using var host = await TestHost.CreateAsync();
+        var templateId = await SeedOrganizationAdminTemplateAsync(host.DbContext);
+
+        var result = await host.InitialSetup.ProvisionAsync(new InitialOrganizationSetupRequest(
+            "owner@example.test",
+            "Initial Owner",
+            "NaacTest-password1!",
+            "Initial Organization",
+            "Initial Group"));
+
+        var user = await host.DbContext.Users.SingleAsync();
+        var organization = await host.DbContext.Organizations.SingleAsync();
+        var membership = await host.DbContext.OrganizationMemberships.SingleAsync();
+        var role = await host.DbContext.OrganizationRoles.SingleAsync();
+        var assignment = await host.DbContext.MembershipRoleAssignments.SingleAsync();
+        var userManager = host.Scope.ServiceProvider.GetRequiredService<UserManager<NaacUser>>();
+
+        Assert.Equal(user.Id, result.User.Id);
+        Assert.Equal(organization.OrganizationId, result.OrganizationId);
+        Assert.True(await userManager.CheckPasswordAsync(user, "NaacTest-password1!"));
+        Assert.Equal(NaacUserStatus.Active, user.Status);
+        Assert.Equal(OrganizationStatus.Active, organization.Status);
+        Assert.Equal(OrganizationMembershipStatus.Active, membership.Status);
+        Assert.Equal("organization-admin", role.Code);
+        Assert.Equal(templateId, role.ClonedFromTemplateId);
+        Assert.Equal(MembershipRoleScopeType.Organization, assignment.ScopeType);
+        Assert.Equal(membership.MembershipId, assignment.MembershipId);
+        Assert.Equal("rbac.bootstrap.organization_admin",
+            (await host.DbContext.OrganizationAuditEvents.SingleAsync()).ActionCode);
+        Assert.Equal(1, await host.DbContext.Users.CountAsync());
+        Assert.Equal(1, await host.DbContext.Organizations.CountAsync());
+        Assert.Equal(1, await host.DbContext.OrganizationMemberships.CountAsync());
+        Assert.Equal(1, await host.DbContext.OrganizationRoles.CountAsync());
+        Assert.Equal(1, await host.DbContext.MembershipRoleAssignments.CountAsync());
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task InitialOrganizationSetupConflictsWhenUsersOrOrganizationsExist(
+        bool seedUser,
+        bool seedOrganization)
+    {
+        await using var host = await TestHost.CreateAsync();
+        if (seedUser) host.DbContext.Users.Add(NewExistingUser("existing@example.test"));
+        if (seedOrganization) host.DbContext.Organizations.Add(NewOrganization("Existing Organization"));
+        await host.DbContext.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<InitialOrganizationSetupConflictException>(() =>
+            host.InitialSetup.ProvisionAsync(new InitialOrganizationSetupRequest(
+                "owner@example.test",
+                "Initial Owner",
+                "NaacTest-password1!",
+                "Initial Organization",
+                null)));
+
+        Assert.Equal(seedUser ? 1 : 0, await host.DbContext.Users.CountAsync());
+        Assert.Equal(seedOrganization ? 1 : 0, await host.DbContext.Organizations.CountAsync());
+        Assert.Empty(await host.DbContext.OrganizationMemberships.ToListAsync());
+    }
+
+    [Fact]
+    public async Task InitialOrganizationSetupRollsBackIdentityAndTenantRecordsWhenRbacAuditFails()
+    {
+        await using var host = await TestHost.CreateAsync(new FailOrganizationAuditWriteInterceptor());
+        await SeedOrganizationAdminTemplateAsync(host.DbContext);
+
+        await Assert.ThrowsAsync<InjectedWriteException>(() =>
+            host.InitialSetup.ProvisionAsync(new InitialOrganizationSetupRequest(
+                "owner@example.test",
+                "Initial Owner",
+                "NaacTest-password1!",
+                "Initial Organization",
+                null)));
+
+        await using var verificationContext = new NaacDbContext(host.Options);
+        Assert.Empty(await verificationContext.Users.ToListAsync());
+        Assert.Empty(await verificationContext.Organizations.ToListAsync());
+        Assert.Empty(await verificationContext.OrganizationMemberships.ToListAsync());
+        Assert.Empty(await verificationContext.OrganizationRoles.ToListAsync());
+        Assert.Empty(await verificationContext.MembershipRoleAssignments.ToListAsync());
+        Assert.Empty(await verificationContext.OrganizationAuditEvents.ToListAsync());
     }
 
     [Fact]
@@ -264,12 +376,18 @@ public sealed class BootstrapProvisionerTests
                 scope.ServiceProvider.GetRequiredService<UserManager<NaacUser>>(),
                 scope.ServiceProvider.GetRequiredService<RbacRoleService>(),
                 new TenantContext());
+            InitialSetup = new InitialOrganizationSetupService(
+                DbContext,
+                scope.ServiceProvider.GetRequiredService<UserManager<NaacUser>>(),
+                scope.ServiceProvider.GetRequiredService<RbacRoleService>(),
+                new TenantContext());
         }
 
         public AsyncServiceScope Scope { get; }
         public DbContextOptions<NaacDbContext> Options { get; }
         public NaacDbContext DbContext { get; }
         public BootstrapProvisioner Provisioner { get; }
+        public InitialOrganizationSetupService InitialSetup { get; }
 
         public static async Task<TestHost> CreateAsync(SaveChangesInterceptor? interceptor = null)
         {

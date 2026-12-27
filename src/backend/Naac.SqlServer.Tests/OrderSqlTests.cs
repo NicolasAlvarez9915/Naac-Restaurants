@@ -17,7 +17,10 @@ public sealed class OrderSqlTests(OrderSqlFixture orders) : IClassFixture<OrderS
         ["OrderLine"] = "SELECT OrganizationId AS Value FROM dbo.OrderLine",
         ["OrderLineModifier"] = "SELECT OrganizationId AS Value FROM dbo.OrderLineModifier",
         ["OrderStatusHistory"] = "SELECT OrganizationId AS Value FROM dbo.OrderStatusHistory",
-        ["OrderLineStatusHistory"] = "SELECT OrganizationId AS Value FROM dbo.OrderLineStatusHistory"
+        ["OrderLineStatusHistory"] = "SELECT OrganizationId AS Value FROM dbo.OrderLineStatusHistory",
+        ["OrderDeliveryCorrection"] = "SELECT OrganizationId AS Value FROM dbo.OrderDeliveryCorrection",
+        ["OrderDiscount"] = "SELECT OrganizationId AS Value FROM dbo.OrderDiscount",
+        ["OrderDiscountHistory"] = "SELECT OrganizationId AS Value FROM dbo.OrderDiscountHistory"
     };
     private static readonly Dictionary<string, string> OrganizationUpdates = new()
     {
@@ -28,13 +31,17 @@ public sealed class OrderSqlTests(OrderSqlFixture orders) : IClassFixture<OrderS
         ["OrderLine"] = "UPDATE dbo.OrderLine SET OrganizationId=@next WHERE OrganizationId=@current",
         ["OrderLineModifier"] = "UPDATE dbo.OrderLineModifier SET OrganizationId=@next WHERE OrganizationId=@current",
         ["OrderStatusHistory"] = "UPDATE dbo.OrderStatusHistory SET OrganizationId=@next WHERE OrganizationId=@current",
-        ["OrderLineStatusHistory"] = "UPDATE dbo.OrderLineStatusHistory SET OrganizationId=@next WHERE OrganizationId=@current"
+        ["OrderLineStatusHistory"] = "UPDATE dbo.OrderLineStatusHistory SET OrganizationId=@next WHERE OrganizationId=@current",
+        ["OrderDeliveryCorrection"] = "UPDATE dbo.OrderDeliveryCorrection SET OrganizationId=@next WHERE OrganizationId=@current",
+        ["OrderDiscount"] = "UPDATE dbo.OrderDiscount SET OrganizationId=@next WHERE OrganizationId=@current",
+        ["OrderDiscountHistory"] = "UPDATE dbo.OrderDiscountHistory SET OrganizationId=@next WHERE OrganizationId=@current"
     };
 
     public static string[] TenantTables =>
     [
         "Customer", "CustomerConsent", "BranchOrderCounter", "Order", "OrderLine",
-        "OrderLineModifier", "OrderStatusHistory", "OrderLineStatusHistory"
+        "OrderLineModifier", "OrderStatusHistory", "OrderLineStatusHistory", "OrderDeliveryCorrection",
+        "OrderDiscount", "OrderDiscountHistory"
     ];
 
     [Fact]
@@ -55,7 +62,8 @@ public sealed class OrderSqlTests(OrderSqlFixture orders) : IClassFixture<OrderS
             foreach (var table in TenantTables)
             {
                 var rows = await ReadOrganizations(owner, table);
-                Assert.Equal([tenant.OrganizationId], rows);
+                var expectedRows = table == "OrderLine" ? 2 : 1;
+                Assert.Equal(Enumerable.Repeat(tenant.OrganizationId, expectedRows), rows);
             }
         }
 
@@ -125,6 +133,137 @@ public sealed class OrderSqlTests(OrderSqlFixture orders) : IClassFixture<OrderS
         Assert.Equal(OrderPaymentStatus.Unpaid, guest.PaymentStatus);
     }
 
+    [Fact]
+    public async Task DeliveryCorrectionsAreTenantIsolatedAndInventoryCannotReferenceAnotherTenantCorrection()
+    {
+        var correctionA = Orders[Tenants.A.OrganizationId].OrderDeliveryCorrectionId;
+        var correctionB = Orders[Tenants.B.OrganizationId].OrderDeliveryCorrectionId;
+        var foreignOrder = Orders[Tenants.B.OrganizationId];
+        var foreignReplacementLineId = Guid.NewGuid();
+        await using (var foreignScope = Tenants.CreateScope(Tenants.B))
+        {
+            foreignScope.Db.OrderLines.Add(new OrderLine
+            {
+                OrderLineId = foreignReplacementLineId,
+                OrganizationId = Tenants.B.OrganizationId,
+                RestaurantId = Tenants.B.RestaurantId,
+                BranchId = Tenants.B.BranchId,
+                OrderId = foreignOrder.OrderId,
+                ProductId = Tenants.B.ProductId,
+                ProductVariantId = Tenants.B.VariantId,
+                ProductNameSnapshot = "Foreign replacement",
+                VariantNameSnapshot = "Large",
+                Quantity = 1,
+                UnitAmount = 0,
+                LineTotalAmount = 0,
+                CreatedAtUtc = DateTime.UtcNow
+            });
+            await foreignScope.Db.SaveChangesAsync();
+        }
+
+        await using var scope = Tenants.CreateScope(Tenants.A);
+        Assert.Equal(
+            [correctionA],
+            await scope.Db.OrderDeliveryCorrections.Select(row => row.OrderDeliveryCorrectionId).ToArrayAsync());
+        Assert.DoesNotContain(
+            correctionB,
+            await scope.Db.OrderDeliveryCorrections.Select(row => row.OrderDeliveryCorrectionId).ToArrayAsync());
+
+        await RlsAssert.BlockedAsync(() => scope.Db.Database.ExecuteSqlAsync($"""
+            INSERT dbo.OrderDeliveryCorrection
+                (OrderDeliveryCorrectionId, OrganizationId, RestaurantId, BranchId, OrderId,
+                 OriginalOrderLineId, ReplacementOrderLineId, ActualDeliveredProductId,
+                 ActualDeliveredProductNameSnapshot, Quantity, ReasonCode, IdempotencyKey,
+                 RequestHash, CreatedAtUtc, CreatedByUserId)
+            VALUES
+                (NEWID(), {Tenants.B.OrganizationId}, {Tenants.B.RestaurantId}, {Tenants.B.BranchId},
+                 {foreignOrder.OrderId}, {foreignOrder.OrderLineId}, {foreignReplacementLineId},
+                 {Tenants.B.SpareProductId}, N'Unexpected product', 1, 'RESTAURANT_DELIVERY_ERROR',
+                 NEWID(), {new byte[32]}, SYSUTCDATETIME(), {Tenants.Administrator.Id})
+            """));
+
+        var unit = await scope.Db.UnitsOfMeasure.SingleAsync(item => item.Code == "EA");
+        var inventoryItemId = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+        scope.Db.InventoryItems.Add(new InventoryItem
+        {
+            OrganizationId = Tenants.A.OrganizationId,
+            InventoryItemId = inventoryItemId,
+            Name = "Correction fixture",
+            ItemKind = InventoryItemKind.Ingredient,
+            BaseUnitOfMeasureId = unit.UnitOfMeasureId,
+            Status = InventoryStatus.Active,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now,
+            CreatedByUserId = Tenants.Administrator.Id,
+            UpdatedByUserId = Tenants.Administrator.Id
+        });
+        scope.Db.InventoryMovements.Add(new InventoryMovement
+        {
+            OrganizationId = Tenants.A.OrganizationId,
+            InventoryMovementId = Guid.NewGuid(),
+            BranchId = Tenants.A.BranchId,
+            InventoryItemId = inventoryItemId,
+            MovementType = InventoryMovementType.SaleConsumption,
+            EnteredQuantity = 1,
+            EnteredUnitOfMeasureId = unit.UnitOfMeasureId,
+            BaseQuantity = 1,
+            Direction = InventoryDirection.Outbound,
+            ReasonCode = "SALE_CONSUMPTION",
+            OccurredAtUtc = now,
+            ActorUserId = Tenants.Administrator.Id,
+            IdempotencyKey = Guid.NewGuid(),
+            OrderDeliveryCorrectionId = correctionA,
+            CorrectionMovementPurpose = CorrectionMovementPurpose.ReverseExpectedConsumption
+        });
+        await scope.Db.SaveChangesAsync();
+
+        var rejected = await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() =>
+            scope.Db.Database.ExecuteSqlAsync($"""
+                INSERT dbo.InventoryMovement
+                    (OrganizationId, InventoryMovementId, BranchId, InventoryItemId, MovementType,
+                     EnteredQuantity, EnteredUnitOfMeasureId, BaseQuantity, Direction, ReasonCode,
+                     OccurredAtUtc, ActorUserId, IdempotencyKey, OrderDeliveryCorrectionId,
+                     CorrectionMovementPurpose)
+                VALUES
+                    ({Tenants.A.OrganizationId}, NEWID(), {Tenants.A.BranchId}, {inventoryItemId}, 3,
+                     1, {unit.UnitOfMeasureId}, 1, 2, 'SALE_CONSUMPTION', SYSUTCDATETIME(),
+                     {Tenants.Administrator.Id}, NEWID(), {correctionB}, 1)
+                """));
+        Assert.Equal(547, rejected.Number);
+    }
+
+    [Fact]
+    public async Task DeliveryCorrectionCannotUseOneOrderLineAsBothOriginalAndReplacement()
+    {
+        var seededOrder = Orders[Tenants.A.OrganizationId];
+        await using var scope = Tenants.CreateScope(Tenants.A);
+        scope.Db.OrderDeliveryCorrections.Add(new OrderDeliveryCorrection
+        {
+            OrderDeliveryCorrectionId = Guid.NewGuid(),
+            OrganizationId = Tenants.A.OrganizationId,
+            RestaurantId = Tenants.A.RestaurantId,
+            BranchId = Tenants.A.BranchId,
+            OrderId = seededOrder.OrderId,
+            OriginalOrderLineId = seededOrder.OrderLineId,
+            ReplacementOrderLineId = seededOrder.OrderLineId,
+            ActualDeliveredProductId = Tenants.A.SpareProductId,
+            ActualDeliveredProductNameSnapshot = "Unexpected product",
+            Quantity = 1,
+            ReasonCode = "RESTAURANT_DELIVERY_ERROR",
+            IdempotencyKey = Guid.NewGuid(),
+            RequestHash = new byte[32],
+            CreatedAtUtc = DateTime.UtcNow,
+            CreatedByUserId = Tenants.Administrator.Id
+        });
+
+        var exception = await Assert.ThrowsAsync<Microsoft.EntityFrameworkCore.DbUpdateException>(
+            () => scope.Db.SaveChangesAsync());
+        var sqlException = Assert.IsType<Microsoft.Data.SqlClient.SqlException>(exception.InnerException);
+        Assert.Equal(547, sqlException.Number);
+        Assert.Contains("CK_OrderDeliveryCorrection_DistinctLines", sqlException.Message);
+    }
+
     private static Task<Guid[]> ReadOrganizations(TenantScope scope, string table) =>
         scope.Db.Database.SqlQueryRaw<Guid>(OrganizationSelects[table]).ToArrayAsync();
 
@@ -186,6 +325,7 @@ public sealed class OrderSqlFixture : IAsyncLifetime
                 OrderLineId = Guid.NewGuid(),
                 OrganizationId = tenant.OrganizationId,
                 RestaurantId = tenant.RestaurantId,
+                BranchId = tenant.BranchId,
                 OrderId = order.OrderId,
                 ProductId = tenant.ProductId,
                 ProductVariantId = tenant.VariantId,
@@ -194,6 +334,22 @@ public sealed class OrderSqlFixture : IAsyncLifetime
                 Quantity = 1,
                 UnitAmount = 12000.50m,
                 LineTotalAmount = 12000.50m,
+                CreatedAtUtc = DateTime.UtcNow
+            };
+            var replacementLine = new OrderLine
+            {
+                OrderLineId = Guid.NewGuid(),
+                OrganizationId = tenant.OrganizationId,
+                RestaurantId = tenant.RestaurantId,
+                BranchId = tenant.BranchId,
+                OrderId = order.OrderId,
+                ProductId = tenant.ProductId,
+                ProductVariantId = tenant.VariantId,
+                ProductNameSnapshot = "Soup replacement",
+                VariantNameSnapshot = "Large",
+                Quantity = 1,
+                UnitAmount = 0,
+                LineTotalAmount = 0,
                 CreatedAtUtc = DateTime.UtcNow
             };
             var consent = new CustomerConsent
@@ -248,15 +404,74 @@ public sealed class OrderSqlFixture : IAsyncLifetime
                 ChangedByUserId = Tenants.Administrator.Id,
                 ChangedAtUtc = DateTime.UtcNow
             };
+            var correction = new OrderDeliveryCorrection
+            {
+                OrderDeliveryCorrectionId = Guid.NewGuid(),
+                OrganizationId = tenant.OrganizationId,
+                RestaurantId = tenant.RestaurantId,
+                BranchId = tenant.BranchId,
+                OrderId = order.OrderId,
+                OriginalOrderLineId = line.OrderLineId,
+                ReplacementOrderLineId = replacementLine.OrderLineId,
+                ActualDeliveredProductId = tenant.SpareProductId,
+                ActualDeliveredProductNameSnapshot = "Unexpected product",
+                Quantity = line.Quantity,
+                ReasonCode = "RESTAURANT_DELIVERY_ERROR",
+                IdempotencyKey = Guid.NewGuid(),
+                RequestHash = new byte[32],
+                CreatedAtUtc = DateTime.UtcNow,
+                CreatedByUserId = Tenants.Administrator.Id
+            };
+            var discount = new OrderDiscount
+            {
+                OrderDiscountId = Guid.NewGuid(),
+                OrganizationId = tenant.OrganizationId,
+                RestaurantId = tenant.RestaurantId,
+                BranchId = tenant.BranchId,
+                OrderId = order.OrderId,
+                Percentage = 5m,
+                IsActive = true,
+                CreatedAtUtc = DateTime.UtcNow,
+                UpdatedAtUtc = DateTime.UtcNow,
+                CreatedByUserId = Tenants.Administrator.Id,
+                UpdatedByUserId = Tenants.Administrator.Id
+            };
+            var discountHistory = new OrderDiscountHistory
+            {
+                OrderDiscountHistoryId = Guid.NewGuid(),
+                OrganizationId = tenant.OrganizationId,
+                RestaurantId = tenant.RestaurantId,
+                BranchId = tenant.BranchId,
+                OrderId = order.OrderId,
+                OrderDiscountId = discount.OrderDiscountId,
+                EventType = OrderDiscountHistoryEventType.Applied,
+                NewPercentage = discount.Percentage,
+                DiscountAmountDelta = 0m,
+                OccurredAtUtc = DateTime.UtcNow,
+                ActorUserId = Tenants.Administrator.Id
+            };
 
             await using var scope = Tenants.CreateScope(tenant);
-            scope.Db.AddRange(customer, consent, counter, order, line, modifier, orderHistory, lineHistory);
+            scope.Db.AddRange(
+                customer, consent, counter, order, line, replacementLine, modifier, orderHistory, lineHistory,
+                correction, discount, discountHistory);
             await scope.Db.SaveChangesAsync();
-            Orders[tenant.OrganizationId] = new(customer.CustomerId, order.OrderId, line.OrderLineId);
+            Assert.Equal(1, await scope.Db.OrderDeliveryCorrections.CountAsync());
+            Orders[tenant.OrganizationId] = new(
+                customer.CustomerId,
+                order.OrderId,
+                line.OrderLineId,
+                replacementLine.OrderLineId,
+                correction.OrderDeliveryCorrectionId);
         }
     }
 
     public Task DisposeAsync() => Tenants.DisposeAsync();
 
-    public sealed record SeededOrder(Guid CustomerId, Guid OrderId, Guid OrderLineId);
+    public sealed record SeededOrder(
+        Guid CustomerId,
+        Guid OrderId,
+        Guid OrderLineId,
+        Guid ReplacementOrderLineId,
+        Guid OrderDeliveryCorrectionId);
 }

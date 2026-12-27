@@ -55,6 +55,33 @@ public sealed class NaacDbContext(DbContextOptions<NaacDbContext> options)
     public DbSet<OrderLineModifier> OrderLineModifiers => Set<OrderLineModifier>();
     public DbSet<OrderStatusHistory> OrderStatusHistory => Set<OrderStatusHistory>();
     public DbSet<OrderLineStatusHistory> OrderLineStatusHistory => Set<OrderLineStatusHistory>();
+    public DbSet<OrderDeliveryCorrection> OrderDeliveryCorrections => Set<OrderDeliveryCorrection>();
+    public DbSet<OrderDiscount> OrderDiscounts => Set<OrderDiscount>();
+    public DbSet<OrderDiscountHistory> OrderDiscountHistory => Set<OrderDiscountHistory>();
+    public DbSet<KitchenStation> KitchenStations => Set<KitchenStation>();
+    public DbSet<KitchenRoute> KitchenRoutes => Set<KitchenRoute>();
+    public DbSet<KitchenRound> KitchenRounds => Set<KitchenRound>();
+    public DbSet<KitchenTicket> KitchenTickets => Set<KitchenTicket>();
+    public DbSet<KitchenTicketLine> KitchenTicketLines => Set<KitchenTicketLine>();
+    public DbSet<OrderLineInventoryReservation> OrderLineInventoryReservations =>
+        Set<OrderLineInventoryReservation>();
+    public DbSet<OrderLineInventoryReservationHistory> OrderLineInventoryReservationHistory =>
+        Set<OrderLineInventoryReservationHistory>();
+    public DbSet<DiningTable> DiningTables => Set<DiningTable>();
+    public DbSet<DiningTableStatusHistory> DiningTableStatusHistory => Set<DiningTableStatusHistory>();
+    public DbSet<TableSession> TableSessions => Set<TableSession>();
+    public DbSet<TableSessionOrder> TableSessionOrders => Set<TableSessionOrder>();
+    public DbSet<TableSessionHistory> TableSessionHistory => Set<TableSessionHistory>();
+    public DbSet<TableBill> TableBills => Set<TableBill>();
+    public DbSet<TableBillLine> TableBillLines => Set<TableBillLine>();
+    public DbSet<TableBillLineHistory> TableBillLineHistory => Set<TableBillLineHistory>();
+    public DbSet<CashRegister> CashRegisters => Set<CashRegister>();
+    public DbSet<CashSession> CashSessions => Set<CashSession>();
+    public DbSet<CashMovement> CashMovements => Set<CashMovement>();
+    public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
+    public DbSet<PaymentRefund> PaymentRefunds => Set<PaymentRefund>();
+    public DbSet<PaymentRefundAllocation> PaymentRefundAllocations => Set<PaymentRefundAllocation>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -69,10 +96,13 @@ public sealed class NaacDbContext(DbContextOptions<NaacDbContext> options)
         protected override IConventionIndex? CreateIndex(IReadOnlyList<IConventionProperty> properties,
             bool unique, IConventionEntityTypeBuilder entityTypeBuilder)
         {
-            // Catalog and inventory define their indexes explicitly.
+            // Catalog, inventory, order, kitchen, table, and financial entries define indexes explicitly.
             if (typeof(ICatalogEntry).IsAssignableFrom(entityTypeBuilder.Metadata.ClrType)
                 || typeof(IInventoryEntry).IsAssignableFrom(entityTypeBuilder.Metadata.ClrType)
-                || typeof(IOrderEntry).IsAssignableFrom(entityTypeBuilder.Metadata.ClrType))
+                || typeof(IOrderEntry).IsAssignableFrom(entityTypeBuilder.Metadata.ClrType)
+                || typeof(IKitchenEntry).IsAssignableFrom(entityTypeBuilder.Metadata.ClrType)
+                || typeof(ITableEntry).IsAssignableFrom(entityTypeBuilder.Metadata.ClrType)
+                || typeof(IFinancialEntry).IsAssignableFrom(entityTypeBuilder.Metadata.ClrType))
             {
                 return null;
             }

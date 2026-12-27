@@ -57,6 +57,8 @@ internal static class RbacCatalogSeeds
         Permission("tables.request_bill", "tables", "Solicitar cuenta."),
         Permission("tables.split_bill", "tables", "Dividir cuenta de acuerdo con las reglas aprobadas."),
         Permission("tables.close_session", "tables", "Cerrar sesión de mesa, sujeto a validación de pago y servicio."),
+        Permission("tables.manage", "tables", "Configurar mesas físicas de la sucursal."),
+        Permission("tables.mark_clean", "tables", "Registrar que una mesa terminó de limpiarse."),
         Permission("sales.create", "pos", "Registrar venta y líneas confirmadas."),
         Permission("payments.record", "pos", "Registrar pago válido (efectivo u otro método disponible)."),
         Permission("payments.refund_cash", "pos", "Registrar devolución parcial/total de un pago original en efectivo."),
@@ -85,7 +87,8 @@ internal static class RbacCatalogSeeds
         Permission("pickup.orders.read", "pickup", "Consultar pedidos para recoger.", isP1: true),
         Permission("pickup.update_status", "pickup", "Actualizar estados de preparación/entrega en recogida.", isP1: true),
         Permission("orders.correct_paid_non_cash", "orders", "Registrar cancelación administrativa de una línea pagada con medio no cash; no emite devolución ni altera el pago original."),
-        Permission("orders.correct_delivery_error", "orders", "Corregir entrega de un producto distinto al solicitado, vinculando reposición, motivo y consumos de inventario.")
+        Permission("orders.correct_delivery_error", "orders", "Corregir entrega de un producto distinto al solicitado, vinculando reposición, motivo y consumos de inventario."),
+        Permission("kitchen.routing.manage", "kitchen", "Crear, configurar, activar/desactivar estaciones y rutas de preparación por sucursal.")
     ];
 
     internal static readonly RoleTemplate[] RoleTemplates =
@@ -166,7 +169,8 @@ internal static class RbacCatalogSeeds
             "audit.operations.read",
             "payments.refund_cash",
             "cash.close_with_difference",
-            "orders.correct_paid_non_cash");
+            "orders.correct_paid_non_cash",
+            "kitchen.routing.manage");
         Add(grants, BranchAdminId,
             "orders.read",
             "orders.create",
@@ -176,6 +180,7 @@ internal static class RbacCatalogSeeds
             "orders.correct_paid_non_cash",
             "orders.correct_delivery_error",
             "kitchen.tickets.read",
+            "kitchen.routing.manage",
             "kitchen.start",
             "kitchen.mark_ready",
             "kitchen.mark_delivered",
@@ -185,6 +190,8 @@ internal static class RbacCatalogSeeds
             "tables.request_bill",
             "tables.split_bill",
             "tables.close_session",
+            "tables.manage",
+            "tables.mark_clean",
             "sales.create",
             "payments.record",
             "payments.refund_cash",
@@ -226,6 +233,7 @@ internal static class RbacCatalogSeeds
             "tables.move_session",
             "tables.request_bill",
             "tables.split_bill",
+            "tables.mark_clean",
             "kitchen.mark_delivered");
         Add(grants, KitchenId,
             "kitchen.tickets.read",

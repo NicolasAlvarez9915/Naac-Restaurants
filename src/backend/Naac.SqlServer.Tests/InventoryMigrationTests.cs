@@ -17,7 +17,7 @@ public sealed class InventoryMigrationTests
         await using var db = database.CreateMigrationContext();
         var migrator = db.GetService<IMigrator>();
         var complete = await CatalogMigrationTests.PredicatesAsync(db);
-        Assert.Equal(107, complete.Length);
+        Assert.Equal(176, complete.Length);
         var names = InventorySqlTests.TenantTables.Append("UnitOfMeasure").ToArray();
         var entities = db.GetService<IDesignTimeModel>().Model.GetEntityTypes()
             .Where(e => names.Contains(e.GetTableName())).ToArray();

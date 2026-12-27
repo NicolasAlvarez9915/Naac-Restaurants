@@ -60,6 +60,90 @@ public sealed class AuthEndpointsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task InitialSetupStatusReturnsOnlyWhetherTheInstallIsEmpty()
+    {
+        var response = await _client.GetAsync("/api/auth/initial-setup");
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("{\"required\":true}", body);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task InitialSetupIsUnavailableWhenEitherUsersOrOrganizationsExist(
+        bool seedUser,
+        bool seedOrganization)
+    {
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<NaacDbContext>();
+            if (seedUser)
+            {
+                var now = DateTime.UtcNow;
+                dbContext.Users.Add(new NaacUser
+                {
+                    Id = Guid.NewGuid(),
+                    UserName = "existing@example.test",
+                    NormalizedUserName = "EXISTING@EXAMPLE.TEST",
+                    Email = "existing@example.test",
+                    NormalizedEmail = "EXISTING@EXAMPLE.TEST",
+                    DisplayName = "Existing User",
+                    Status = NaacUserStatus.Active,
+                    LockoutEnabled = true,
+                    CreatedAtUtc = now,
+                    UpdatedAtUtc = now
+                });
+            }
+            if (seedOrganization) dbContext.Organizations.Add(NewOrganization("Existing Org", OrganizationStatus.Active));
+            await dbContext.SaveChangesAsync();
+        }
+
+        var status = await _client.GetFromJsonAsync<InitialSetupStatusResponse>(
+            "/api/auth/initial-setup");
+        var token = await GetAntiforgeryTokenAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/initial-setup")
+        {
+            Content = JsonContent.Create(new InitialSetupRequest(
+                "owner@example.test",
+                "Owner",
+                "NaacTest-password1!",
+                "First Organization",
+                null))
+        };
+        request.Headers.Add("X-XSRF-TOKEN", token);
+        var response = await _client.SendAsync(request);
+
+        Assert.False(status!.Required);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        using var scopeAfter = _factory.Services.CreateScope();
+        var stored = scopeAfter.ServiceProvider.GetRequiredService<NaacDbContext>();
+        Assert.Equal(seedUser ? 1 : 0, await stored.Users.CountAsync());
+        Assert.Equal(seedOrganization ? 1 : 0, await stored.Organizations.CountAsync());
+        Assert.Empty(await stored.OrganizationMemberships.ToListAsync());
+    }
+
+    [Fact]
+    public async Task InitialSetupPostRequiresAntiforgery()
+    {
+        var response = await _client.PostAsJsonAsync(
+            "/api/auth/initial-setup",
+            new InitialSetupRequest(
+                "owner@example.test",
+                "Owner",
+                "NaacTest-password1!",
+                "First Organization",
+                null));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var scope = _factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<NaacDbContext>();
+        Assert.Empty(await dbContext.Users.ToListAsync());
+        Assert.Empty(await dbContext.Organizations.ToListAsync());
+    }
+
+    [Fact]
     public async Task ValidLoginIssuesHttpOnlyCookieAndReturnsCurrentSession()
     {
         var user = await CreateUserAsync("active@example.test");

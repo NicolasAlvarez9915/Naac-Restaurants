@@ -11,6 +11,7 @@ public enum OrderLineStatus : byte
 {
     Open = 1, Queued = 2, Preparing = 3, Ready = 4, Delivered = 5, Cancelled = 6
 }
+public enum OrderDiscountHistoryEventType : byte { Applied = 1, Changed = 2, Removed = 3 }
 
 public interface IOrderEntry
 {
@@ -61,6 +62,7 @@ public sealed class Order : IOrderEntry
     public Guid? CustomerId { get; set; }
     public string CurrencyCode { get; set; } = "COP";
     public decimal SubtotalAmount { get; set; }
+    public decimal DiscountAmount { get; set; }
     public decimal TotalAmount { get; set; }
     public string? Note { get; set; }
     public Guid IdempotencyKey { get; set; }
@@ -76,6 +78,7 @@ public sealed class OrderLine : IOrderEntry
     public Guid OrderLineId { get; set; }
     public Guid OrganizationId { get; set; }
     public Guid RestaurantId { get; set; }
+    public Guid BranchId { get; set; }
     public Guid OrderId { get; set; }
     public Guid ProductId { get; set; }
     public Guid? ProductVariantId { get; set; }
@@ -129,4 +132,38 @@ public sealed class OrderLineStatusHistory : IOrderEntry
     public DateTime ChangedAtUtc { get; set; }
     public string? ReasonCode { get; set; }
     public string? ReasonText { get; set; }
+}
+
+public sealed class OrderDiscount : IOrderEntry
+{
+    public Guid OrderDiscountId { get; set; }
+    public Guid OrganizationId { get; set; }
+    public Guid RestaurantId { get; set; }
+    public Guid BranchId { get; set; }
+    public Guid OrderId { get; set; }
+    public Guid? OrderLineId { get; set; }
+    public decimal Percentage { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAtUtc { get; set; }
+    public DateTime UpdatedAtUtc { get; set; }
+    public Guid CreatedByUserId { get; set; }
+    public Guid UpdatedByUserId { get; set; }
+    public byte[] Version { get; set; } = null!;
+}
+
+public sealed class OrderDiscountHistory : IOrderEntry
+{
+    public Guid OrderDiscountHistoryId { get; set; }
+    public Guid OrganizationId { get; set; }
+    public Guid RestaurantId { get; set; }
+    public Guid BranchId { get; set; }
+    public Guid OrderId { get; set; }
+    public Guid OrderDiscountId { get; set; }
+    public Guid? OrderLineId { get; set; }
+    public OrderDiscountHistoryEventType EventType { get; set; }
+    public decimal? PreviousPercentage { get; set; }
+    public decimal? NewPercentage { get; set; }
+    public decimal DiscountAmountDelta { get; set; }
+    public DateTime OccurredAtUtc { get; set; }
+    public Guid ActorUserId { get; set; }
 }

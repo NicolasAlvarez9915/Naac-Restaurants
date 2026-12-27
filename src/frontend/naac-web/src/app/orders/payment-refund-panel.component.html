@@ -1,0 +1,133 @@
+<section class="refund-panel" aria-label="Reembolso en efectivo">
+  <button
+    mat-button
+    type="button"
+    [attr.aria-expanded]="open()"
+    [disabled]="savingRefund() || operationLocked() || !canRefund"
+    (click)="toggle()"
+  >
+    {{ open() ? 'Ocultar reembolso' : 'Consultar elegibilidad de reembolso' }}
+  </button>
+
+  @if (open()) {
+    @if (refundError()) { <p role="alert">{{ refundError() }}</p> }
+    @if (refundNotice()) { <p role="status">{{ refundNotice() }}</p> }
+    @if (loadingContext()) {
+      <p role="status">Consultando saldos reembolsables…</p>
+    } @else if (!refundContext()) {
+      <button
+        mat-button
+        type="button"
+        [disabled]="operationLocked()"
+        (click)="retryContext()"
+      >
+        Consultar contexto de nuevo
+      </button>
+    } @else {
+      @if (refundContext(); as context) {
+        <dl>
+          <div><dt>Pago original</dt><dd>{{ exactCop(context.amount) }}</dd></div>
+          <div><dt>Reembolsado</dt><dd>{{ exactCop(context.refundedAmount) }}</dd></div>
+          <div><dt>Elegible ahora</dt><dd>{{ exactCop(context.eligibleAmount) }}</dd></div>
+        </dl>
+        @if (context.method !== 'Cash') {
+          <p>No se puede devolver efectivo por un pago {{ context.method }}.</p>
+        } @else if (eligibleAllocations().length === 0) {
+          <p>
+            No hay saldo elegible: solo se reembolsan asignaciones de líneas Cancelled y
+            los reembolsos anteriores ya fueron descontados.
+          </p>
+          @for (allocation of context.allocations; track allocation.orderId + allocation.orderLineId) {
+            <p>
+              {{ allocation.productNameSnapshot }}
+              @if (allocation.variantNameSnapshot) { · {{ allocation.variantNameSnapshot }} }
+              · {{ allocation.lineStatus }} · pagado {{ exactCop(allocation.paidAmount) }} ·
+              reembolsado {{ exactCop(allocation.refundedAmount) }} · elegible
+              {{ exactCop(allocation.eligibleAmount) }}
+            </p>
+          }
+        } @else {
+          @if (refundOutcomeUnknown()) {
+            <p class="warning" role="status">
+              El resultado aún es desconocido. No cambies los datos; reintenta exactamente
+              el mismo payload para resolverlo.
+            </p>
+          }
+          <section aria-label="Asignaciones elegibles">
+            @for (allocation of context.allocations; track allocation.orderId + allocation.orderLineId) {
+              <article>
+                <h4>
+                  {{ allocation.productNameSnapshot }}
+                  @if (allocation.variantNameSnapshot) { · {{ allocation.variantNameSnapshot }} }
+                </h4>
+                <p>
+                  Pedido {{ allocation.orderId }} · {{ allocation.lineStatus }} · pagado
+                  {{ exactCop(allocation.paidAmount) }} · reembolsado
+                  {{ exactCop(allocation.refundedAmount) }} · elegible
+                  {{ exactCop(allocation.eligibleAmount) }}
+                </p>
+                @if (eligibleAllocations().includes(allocation)) {
+                  <label>
+                    Importe a reembolsar (COP)
+                    <input
+                      type="text"
+                      inputmode="decimal"
+                      [value]="allocationValue(allocation.orderId, allocation.orderLineId)"
+                      [disabled]="savingRefund() || refundOutcomeUnknown() || operationLocked()"
+                      (input)="setAllocation(
+                        allocation.orderId,
+                        allocation.orderLineId,
+                        $any($event.target).value
+                      )"
+                    />
+                  </label>
+                }
+              </article>
+            }
+          </section>
+
+          <label>
+            Categoría del reembolso
+            <select
+              [value]="reasonCode()"
+              [disabled]="savingRefund() || refundOutcomeUnknown() || operationLocked()"
+              (change)="setReasonCode($any($event.target).value)"
+            >
+              <option value="">Selecciona un motivo</option>
+              @for (reason of refundReasons; track reason.code) {
+                <option [value]="reason.code">{{ reason.label }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            Detalle opcional
+            <textarea
+              maxlength="500"
+              [value]="reasonText()"
+              [disabled]="savingRefund() || refundOutcomeUnknown() || operationLocked()"
+              (input)="reasonText.set($any($event.target).value)"
+            ></textarea>
+          </label>
+          @if (allocationIssue()) { <p role="alert">{{ allocationIssue() }}</p> }
+          @if (reasonIssue()) { <p role="alert">{{ reasonIssue() }}</p> }
+          <p class="confirmation" role="note">
+            Antes de confirmar: saldrán {{ exactCop(allocationTotal()) }} en efectivo de la caja MAIN.
+            El reembolso es permanente y no se puede editar ni borrar.
+          </p>
+          <button
+            mat-flat-button
+            type="button"
+            [disabled]="savingRefund() || (!refundOutcomeUnknown() && !canSubmitRefund())"
+            (click)="submitRefund()"
+          >
+            {{ savingRefund()
+              ? 'Registrando reembolso…'
+              : refundOutcomeUnknown()
+                ? 'Reintentar el mismo reembolso'
+                : 'Confirmar reembolso en efectivo' }}
+          </button>
+        }
+      }
+    }
+  }
+</section>

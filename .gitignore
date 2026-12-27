@@ -1,5 +1,6 @@
 # Local tool/config/cache output
 .local/
+/Naac-Restaurants.local/
 .env
 .env.*
 !.env.example

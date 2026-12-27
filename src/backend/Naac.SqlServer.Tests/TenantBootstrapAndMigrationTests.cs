@@ -17,6 +17,68 @@ namespace Naac.SqlServer.Tests;
 public sealed class TenantBootstrapAndMigrationTests
 {
     [Fact]
+    public async Task InitialOrganizationSetupSerializesConcurrentRequestsAcrossSqlServerTransactions()
+    {
+        await using var database = await SqlServerTestDatabase.CreateAsync();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddNaacSqlServer(database.ConnectionString);
+        services.AddScoped<TenantContext>();
+        services.AddScoped<RbacRoleService>();
+        services.AddScoped<InitialOrganizationSetupService>();
+        services
+            .AddIdentityCore<NaacUser>(options => options.User.RequireUniqueEmail = true)
+            .AddEntityFrameworkStores<NaacDbContext>();
+        await using var provider = services.BuildServiceProvider();
+
+        async Task<string> AttemptAsync()
+        {
+            await using var scope = provider.CreateAsyncScope();
+            try
+            {
+                await scope.ServiceProvider.GetRequiredService<InitialOrganizationSetupService>()
+                    .ProvisionAsync(new InitialOrganizationSetupRequest(
+                        "concurrent-owner@example.test",
+                        "Concurrent Owner",
+                        TenantFixture.Password,
+                        "Concurrent Organization",
+                        null));
+                return "completed";
+            }
+            catch (InitialOrganizationSetupConflictException exception)
+            {
+                return exception.Message;
+            }
+        }
+
+        var completed = await Task.WhenAll(AttemptAsync(), AttemptAsync());
+        Assert.True(
+            completed.Count(value => value == "completed") == 1,
+            $"Expected exactly one setup to complete; results: {string.Join(" | ", completed)}");
+
+        await using var verification = database.CreateMigrationContext();
+        Assert.Equal(1, await verification.Users.CountAsync());
+        var organizationId = await verification.Organizations
+            .Select(organization => organization.OrganizationId)
+            .SingleAsync();
+        await verification.Database.OpenConnectionAsync();
+        try
+        {
+            await verification.Database.ExecuteSqlInterpolatedAsync(
+                $"EXEC sys.sp_set_session_context @key=N'NaacOrganizationId', @value={organizationId};");
+            Assert.Equal(1, await verification.OrganizationMemberships.CountAsync());
+            Assert.Equal(1, await verification.OrganizationRoles.CountAsync());
+            Assert.Equal(1, await verification.MembershipRoleAssignments.CountAsync());
+        }
+        finally
+        {
+            await verification.Database.ExecuteSqlRawAsync(
+                "EXEC sys.sp_set_session_context @key=N'NaacOrganizationId', @value=NULL;");
+            await verification.Database.CloseConnectionAsync();
+        }
+    }
+
+    [Fact]
     public async Task BootstrapWorksWithRowLevelSecurityAndTheMigrationIsReversible()
     {
         await using var database = await SqlServerTestDatabase.CreateAsync();

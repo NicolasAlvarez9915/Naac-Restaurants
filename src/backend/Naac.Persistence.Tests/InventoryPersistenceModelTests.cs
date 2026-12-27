@@ -24,8 +24,8 @@ public sealed class InventoryPersistenceModelTests
     [InlineData(typeof(ProductInventoryTracking), "OrganizationId,RestaurantId,ProductId", 3, 1, 0)]
     [InlineData(typeof(InventoryRecipe), "OrganizationId,RestaurantId,InventoryRecipeId", 4, 3, 2)]
     [InlineData(typeof(InventoryRecipeLine), "OrganizationId,InventoryRecipeId,InventoryRecipeLineId", 3, 2, 1)]
-    [InlineData(typeof(InventoryBalance), "OrganizationId,BranchId,InventoryItemId", 2, 1, 0)]
-    [InlineData(typeof(InventoryMovement), "OrganizationId,InventoryMovementId", 6, 4, 3)]
+    [InlineData(typeof(InventoryBalance), "OrganizationId,BranchId,InventoryItemId", 2, 2, 0)]
+    [InlineData(typeof(InventoryMovement), "OrganizationId,InventoryMovementId", 7, 5, 4)]
     [InlineData(typeof(InventoryTransfer), "OrganizationId,InventoryTransferId", 7, 6, 2)]
     [InlineData(typeof(InventoryTransferLine), "OrganizationId,InventoryTransferId,InventoryTransferLineId", 2, 4, 1)]
     [InlineData(typeof(InventoryTransferStatusHistory), "OrganizationId,InventoryTransferStatusHistoryId", 3, 1, 1)]
@@ -78,12 +78,35 @@ public sealed class InventoryPersistenceModelTests
         }
         Assert.Equal(true, _model.FindEntityType(typeof(InventoryItemUnit))!.FindProperty("IsActive")!.GetDefaultValue());
         Assert.Equal(0m, _model.FindEntityType(typeof(InventoryBalance))!.FindProperty("OnHandBaseQuantity")!.GetDefaultValue());
+        Assert.Equal(0m, _model.FindEntityType(typeof(InventoryBalance))!
+            .FindProperty(nameof(InventoryBalance.ReservedBaseQuantity))!.GetDefaultValue());
         Assert.True(_model.FindEntityType(typeof(ProductInventoryTracking))!.FindProperty("DirectInventoryItemId")!.IsNullable);
         var movement = _model.FindEntityType(typeof(InventoryMovement))!;
         Assert.True(movement.FindProperty("InventoryTransferLineId")!.IsNullable);
+        Assert.True(movement.FindProperty(nameof(InventoryMovement.OrderDeliveryCorrectionId))!.IsNullable);
+        Assert.True(movement.FindProperty(nameof(InventoryMovement.CorrectionMovementPurpose))!.IsNullable);
+        Assert.Equal("tinyint",
+            movement.FindProperty(nameof(InventoryMovement.CorrectionMovementPurpose))!.GetColumnType());
         Assert.False(movement.FindProperty("IdempotencyKey")!.IsNullable);
         Assert.Equal("varchar(40)", movement.FindProperty("ReasonCode")!.GetColumnType());
         Assert.Equal("nvarchar(500)", movement.FindProperty("ReasonText")!.GetColumnType());
+        var correctionIndex = Assert.Single(movement.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual(new[] { "OrganizationId", "OrderDeliveryCorrectionId" }));
+        Assert.Equal("[OrderDeliveryCorrectionId] IS NOT NULL", correctionIndex.GetFilter());
+        Assert.False(correctionIndex.IsUnique);
+        var correctionForeignKey = Assert.Single(movement.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(OrderDeliveryCorrection));
+        Assert.Equal(
+            new[] { "OrganizationId", "OrderDeliveryCorrectionId" },
+            correctionForeignKey.Properties.Select(property => property.Name));
+        Assert.Equal(
+            new[] { "OrganizationId", "OrderDeliveryCorrectionId" },
+            correctionForeignKey.PrincipalKey.Properties.Select(property => property.Name));
+        var correctionCheck = Assert.Single(movement.GetCheckConstraints(), check =>
+            check.Name == "CK_InventoryMovement_Correction");
+        Assert.Contains("[OrderDeliveryCorrectionId] IS NULL", correctionCheck.Sql);
+        Assert.Contains("[CorrectionMovementPurpose] IN (1,2)", correctionCheck.Sql);
         Assert.All(movement.GetIndexes().Where(i => i.Properties.Last().Name == "OccurredAtUtc"),
             i => Assert.True(i.IsDescending![^1]));
         var recipe = _model.FindEntityType(typeof(InventoryRecipe))!;

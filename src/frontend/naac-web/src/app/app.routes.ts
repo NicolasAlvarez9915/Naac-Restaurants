@@ -1,16 +1,52 @@
 import { Routes } from '@angular/router';
 import { anonymousGuard, authenticatedGuard } from './auth/auth.guards';
 import { catalogGuard } from './catalog/catalog.guard';
+import { cashGuard } from './cash/cash.guard';
 import { inventoryGuard } from './inventory/inventory.guard';
+import { kitchenBoardGuard } from './kitchen/kitchen-board.guard';
+import { kitchenRoutingGuard } from './kitchen/kitchen-routing.guard';
 import { managementGuard } from './organization-management/management.guard';
+import { ordersGuard } from './orders/orders.guard';
 import { roleAdminGuard } from './roles/role-admin.guard';
+import { tablesGuard } from './tables/tables.guard';
 
 export const routes: Routes = [
+  {
+    path: 'initial-setup',
+    loadComponent: () =>
+      import('./auth/initial-setup-page.component').then(
+        (module) => module.InitialSetupPageComponent,
+      ),
+  },
   {
     path: 'login',
     canActivate: [anonymousGuard],
     loadComponent: () =>
       import('./auth/login-page.component').then((module) => module.LoginPageComponent),
+  },
+  {
+    path: 'organizations/cash',
+    canActivate: [authenticatedGuard, cashGuard],
+    loadComponent: () =>
+      import('./cash/cash-page.component').then((m) => m.CashPageComponent),
+  },
+  {
+    path: 'organizations/tables',
+    canActivate: [authenticatedGuard, tablesGuard],
+    loadComponent: () =>
+      import('./tables/tables-page.component').then((m) => m.TablesPageComponent),
+  },
+  {
+    path: 'organizations/kitchen-board',
+    canActivate: [authenticatedGuard, kitchenBoardGuard],
+    loadComponent: () =>
+      import('./kitchen/kitchen-board.component').then((m) => m.KitchenBoardComponent),
+  },
+  {
+    path: 'organizations/kitchen',
+    canActivate: [authenticatedGuard, kitchenRoutingGuard],
+    loadComponent: () =>
+      import('./kitchen/kitchen-routing-page.component').then((m) => m.KitchenRoutingPageComponent),
   },
   {
     path: 'organizations',
@@ -31,6 +67,12 @@ export const routes: Routes = [
     canActivate: [authenticatedGuard, catalogGuard],
     loadComponent: () =>
       import('./catalog/catalog-page.component').then((m) => m.CatalogPageComponent),
+  },
+  {
+    path: 'organizations/orders',
+    canActivate: [authenticatedGuard, ordersGuard],
+    loadComponent: () =>
+      import('./orders/orders-page.component').then((m) => m.OrdersPageComponent),
   },
   {
     path: 'organizations/management',
