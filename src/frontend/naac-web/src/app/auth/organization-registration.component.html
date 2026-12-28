@@ -1,0 +1,127 @@
+<main class="registration-page">
+  <section class="registration-card" aria-labelledby="registration-title">
+    <p class="eyebrow">NAAC RESTAURANTS</p>
+    <h1 id="registration-title">Registrar mi organización</h1>
+
+    @if (checkingSession()) {
+      <p role="status">Comprobando la sesión…</p>
+    } @else if (sessionError(); as error) {
+      <p class="error" role="alert">{{ error }}</p>
+      <button mat-stroked-button type="button" (click)="loadSession()">
+        Volver a comprobar
+      </button>
+    } @else if (submitted()) {
+      <p class="notice" role="status">{{ message() }}</p>
+      @if (!submitting()) {
+        <a class="login-link" routerLink="/login">Iniciar sesión</a>
+      }
+    } @else {
+      @if (session.currentUser(); as user) {
+        <p class="session-identity">
+          Sesión iniciada como {{ user.displayName }} ({{ user.email }}). La organización se agregará a esta cuenta.
+        </p>
+      } @else {
+        <p class="intro">
+          Completa los datos de tu cuenta y organización. No verificamos la propiedad del correo;
+          confirma que lo escribiste correctamente.
+        </p>
+      }
+
+      <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        @if (!session.currentUser()) {
+          <div formGroupName="identity">
+            <mat-form-field appearance="outline">
+              <mat-label>Correo electrónico</mat-label>
+              <input matInput type="email" autocomplete="email" maxlength="256" formControlName="email" required />
+              @if (form.controls.identity.controls.email.touched
+                && form.controls.identity.controls.email.invalid) {
+                <mat-error>Ingresa un correo válido de hasta 256 caracteres.</mat-error>
+              }
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Nombre visible</mat-label>
+              <input matInput autocomplete="name" maxlength="120" formControlName="displayName" required />
+              @if (form.controls.identity.controls.displayName.touched
+                && form.controls.identity.controls.displayName.invalid) {
+                <mat-error>Ingresa un nombre visible de hasta 120 caracteres.</mat-error>
+              }
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Contraseña</mat-label>
+              <input matInput type="password" autocomplete="new-password" formControlName="password" required />
+              <mat-hint>Al menos 6 caracteres, con mayúscula, minúscula, número y símbolo.</mat-hint>
+              @if (form.controls.identity.controls.password.touched
+                && form.controls.identity.controls.password.invalid) {
+                <mat-error>Completa la contraseña con los requisitos indicados.</mat-error>
+              }
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Confirmar contraseña</mat-label>
+              <input matInput type="password" autocomplete="new-password"
+                formControlName="passwordConfirmation" required />
+              @if (form.controls.identity.controls.passwordConfirmation.touched
+                && form.controls.identity.controls.passwordConfirmation.hasError('required')) {
+                <mat-error>Confirma la contraseña.</mat-error>
+              } @else if (form.controls.identity.hasError('passwordMismatch')
+                && form.controls.identity.controls.passwordConfirmation.touched) {
+                <mat-error>Las contraseñas no coinciden.</mat-error>
+              }
+            </mat-form-field>
+          </div>
+        }
+
+        <div formGroupName="organization">
+          <mat-form-field appearance="outline">
+            <mat-label>Razón social</mat-label>
+            <input matInput maxlength="200" formControlName="legalName" required />
+            @if (form.controls.organization.controls.legalName.touched
+              && form.controls.organization.controls.legalName.invalid) {
+              <mat-error>Ingresa una razón social de hasta 200 caracteres.</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Nombre comercial (opcional)</mat-label>
+            <input matInput maxlength="200" formControlName="commercialName" />
+            @if (form.controls.organization.controls.commercialName.touched
+              && form.controls.organization.controls.commercialName.invalid) {
+              <mat-error>Usa hasta 200 caracteres.</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Identificación fiscal (opcional)</mat-label>
+            <input matInput maxlength="32" formControlName="taxIdentifier" />
+            @if (form.controls.organization.controls.taxIdentifier.touched
+              && form.controls.organization.controls.taxIdentifier.invalid) {
+              <mat-error>Usa hasta 32 caracteres.</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Zona horaria</mat-label>
+            <input matInput maxlength="64" formControlName="timeZoneId" required />
+            <mat-hint>Por ejemplo, America/Bogota.</mat-hint>
+            @if (form.controls.organization.controls.timeZoneId.touched
+              && form.controls.organization.controls.timeZoneId.invalid) {
+              <mat-error>Ingresa una zona horaria IANA de hasta 64 caracteres.</mat-error>
+            }
+          </mat-form-field>
+        </div>
+
+        @if (message(); as error) {
+          <p class="error" role="alert">{{ error }}</p>
+        }
+
+        <button mat-flat-button type="submit" [disabled]="submitting()">
+          {{ submitting() ? 'Creando organización…' : 'Crear organización' }}
+        </button>
+      </form>
+    }
+
+    <a class="login-link" routerLink="/login">Volver a iniciar sesión</a>
+  </section>
+</main>

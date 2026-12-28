@@ -1,0 +1,168 @@
+:host {
+  display: block;
+}
+
+.platform-page {
+  width: min(100% - 2rem, 76rem);
+  margin: 0 auto;
+  padding: 2rem 0 4rem;
+}
+
+header,
+.section-heading,
+.pagination,
+.filter-actions,
+.form-actions,
+.row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+header {
+  margin-bottom: 2rem;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin-top: 0;
+}
+
+h1 {
+  margin-bottom: 0.5rem;
+}
+
+h2 {
+  margin-bottom: 0;
+}
+
+.eyebrow {
+  margin-bottom: 0.35rem;
+  color: #536477;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+section {
+  margin-top: 2rem;
+}
+
+.section-heading {
+  margin-bottom: 1.25rem;
+}
+
+.filters,
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: start;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.filters mat-form-field,
+.fields mat-form-field {
+  width: 100%;
+}
+
+.filter-actions {
+  justify-content: flex-start;
+  min-height: 3.5rem;
+}
+
+.editor {
+  padding: 1.25rem;
+  margin-bottom: 1.5rem;
+  border: 1px solid #d6dde5;
+  border-radius: 0.5rem;
+  background: #f8fafc;
+}
+
+.editor h3 {
+  margin-bottom: 1rem;
+}
+
+.form-actions {
+  justify-content: flex-start;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid #d6dde5;
+  border-radius: 0.5rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+th,
+td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #e3e8ee;
+  vertical-align: top;
+}
+
+th {
+  background: #f3f6f9;
+  font-size: 0.85rem;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.row-actions {
+  justify-content: flex-start;
+  white-space: nowrap;
+}
+
+pre {
+  max-width: 32rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font: inherit;
+}
+
+code {
+  overflow-wrap: anywhere;
+}
+
+.pagination {
+  justify-content: center;
+  margin-top: 1rem;
+}
+
+.error {
+  color: #a32121;
+}
+
+.notice {
+  color: #17613a;
+}
+
+.empty-state {
+  padding: 1rem;
+  color: #536477;
+  background: #f8fafc;
+  border-radius: 0.5rem;
+}
+
+@media (max-width: 40rem) {
+  header,
+  .section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .pagination {
+    flex-wrap: wrap;
+  }
+}

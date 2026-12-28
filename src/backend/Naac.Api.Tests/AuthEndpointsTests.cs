@@ -50,11 +50,14 @@ public sealed class AuthEndpointsTests : IAsyncLifetime
         var sessionResponse = await _client.GetAsync("/api/auth/session");
         var permissionSummaryResponse = await _client.GetAsync(
             $"/api/auth/organizations/{Guid.NewGuid()}/effective-permissions");
+        var platformPermissionResponse = await _client.GetAsync(
+            "/api/auth/platform/effective-permissions");
 
         Assert.Equal(HttpStatusCode.BadRequest, loginResponse.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, invalidTokenResponse.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, sessionResponse.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, permissionSummaryResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, platformPermissionResponse.StatusCode);
         Assert.NotEqual("text/html", sessionResponse.Content.Headers.ContentType?.MediaType);
         Assert.DoesNotContain("Location", sessionResponse.Headers.Select(header => header.Key));
     }
@@ -108,9 +111,7 @@ public sealed class AuthEndpointsTests : IAsyncLifetime
             Content = JsonContent.Create(new InitialSetupRequest(
                 "owner@example.test",
                 "Owner",
-                "NaacTest-password1!",
-                "First Organization",
-                null))
+                "NaacTest-password1!"))
         };
         request.Headers.Add("X-XSRF-TOKEN", token);
         var response = await _client.SendAsync(request);
@@ -132,15 +133,135 @@ public sealed class AuthEndpointsTests : IAsyncLifetime
             new InitialSetupRequest(
                 "owner@example.test",
                 "Owner",
-                "NaacTest-password1!",
-                "First Organization",
-                null));
+                "NaacTest-password1!"));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         using var scope = _factory.Services.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<NaacDbContext>();
         Assert.Empty(await dbContext.Users.ToListAsync());
         Assert.Empty(await dbContext.Organizations.ToListAsync());
+    }
+
+    [Fact]
+    public async Task PlatformEffectivePermissionsReturnsEmptyForAuthenticatedUserWithoutPlatformRole()
+    {
+        var user = await CreateUserAsync("no-platform-role@example.test");
+        var token = await GetAntiforgeryTokenAsync();
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await PostLoginAsync("no-platform-role@example.test", user.Password, token)).StatusCode);
+
+        var response = await _client.GetAsync("/api/auth/platform/effective-permissions");
+        var permissions = await response.Content.ReadFromJsonAsync<List<string>>();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Empty(permissions!);
+    }
+
+    [Fact]
+    public async Task PlatformEffectivePermissionsReturnsOnlyCurrentUsersPlatformModuleGrants()
+    {
+        var currentUser = await CreateUserAsync("platform-admin@example.test");
+        var otherUser = await CreateUserAsync("other-platform-admin@example.test");
+        var now = DateTime.UtcNow;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<NaacDbContext>();
+            var currentTemplateId = Guid.NewGuid();
+            var otherTemplateId = Guid.NewGuid();
+            dbContext.RoleTemplates.AddRange(
+                new RoleTemplate
+                {
+                    RoleTemplateId = currentTemplateId,
+                    Code = "current-platform-test",
+                    Name = "Current platform test",
+                    AllowedScopeMask = 1,
+                    IsReadOnly = true,
+                    CreatedAtUtc = now,
+                    UpdatedAtUtc = now
+                },
+                new RoleTemplate
+                {
+                    RoleTemplateId = otherTemplateId,
+                    Code = "other-platform-test",
+                    Name = "Other platform test",
+                    AllowedScopeMask = 1,
+                    IsReadOnly = true,
+                    CreatedAtUtc = now,
+                    UpdatedAtUtc = now
+                });
+            dbContext.Permissions.AddRange(
+                new Permission
+                {
+                    PermissionKey = "cities.manage",
+                    ModuleCode = "platform",
+                    Description = "Manage cities"
+                },
+                new Permission
+                {
+                    PermissionKey = "organizations.manage",
+                    ModuleCode = "platform",
+                    Description = "Manage organizations"
+                },
+                new Permission
+                {
+                    PermissionKey = "platform.audit.read",
+                    ModuleCode = "platform",
+                    Description = "Read platform audit"
+                },
+                new Permission
+                {
+                    PermissionKey = "orders.create",
+                    ModuleCode = "orders",
+                    Description = "Create orders"
+                });
+            dbContext.RoleTemplatePermissions.AddRange(
+                new RoleTemplatePermission
+                {
+                    RoleTemplateId = currentTemplateId,
+                    PermissionKey = "cities.manage"
+                },
+                new RoleTemplatePermission
+                {
+                    RoleTemplateId = currentTemplateId,
+                    PermissionKey = "organizations.manage"
+                },
+                new RoleTemplatePermission
+                {
+                    RoleTemplateId = currentTemplateId,
+                    PermissionKey = "orders.create"
+                },
+                new RoleTemplatePermission
+                {
+                    RoleTemplateId = otherTemplateId,
+                    PermissionKey = "platform.audit.read"
+                });
+            dbContext.UserPlatformRoleTemplateAssignments.AddRange(
+                new UserPlatformRoleTemplateAssignment
+                {
+                    UserId = currentUser.UserId,
+                    RoleTemplateId = currentTemplateId,
+                    AssignedAtUtc = now
+                },
+                new UserPlatformRoleTemplateAssignment
+                {
+                    UserId = otherUser.UserId,
+                    RoleTemplateId = otherTemplateId,
+                    AssignedAtUtc = now
+                });
+            await dbContext.SaveChangesAsync();
+        }
+
+        var token = await GetAntiforgeryTokenAsync();
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await PostLoginAsync("platform-admin@example.test", currentUser.Password, token)).StatusCode);
+
+        var response = await _client.GetAsync("/api/auth/platform/effective-permissions");
+        var permissions = await response.Content.ReadFromJsonAsync<List<string>>();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(new[] { "cities.manage", "organizations.manage" }, permissions);
     }
 
     [Fact]
@@ -258,6 +379,90 @@ public sealed class AuthEndpointsTests : IAsyncLifetime
         var organization = Assert.Single(organizations!);
         Assert.Equal(active.OrganizationId, organization.OrganizationId);
         Assert.Equal("Active Org", organization.LegalName);
+    }
+
+    [Fact]
+    public async Task PlatformAdminWithoutMembershipListsActiveOrganizationsAndGetsTenantCatalogPermissions()
+    {
+        var user = await CreateUserAsync("global-admin@example.test");
+        var active = NewOrganization("Active Org", OrganizationStatus.Active);
+        var suspended = NewOrganization("Suspended Org", OrganizationStatus.Suspended);
+        var now = DateTime.UtcNow;
+        var templateId = Guid.NewGuid();
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<NaacDbContext>();
+            dbContext.Organizations.AddRange(active, suspended);
+            dbContext.Permissions.AddRange(
+                new Permission
+                {
+                    PermissionKey = "cities.manage",
+                    ModuleCode = "platform",
+                    Description = "Manage cities"
+                },
+                new Permission
+                {
+                    PermissionKey = "platform.audit.read",
+                    ModuleCode = "platform",
+                    Description = "Read platform audit"
+                },
+                new Permission
+                {
+                    PermissionKey = "orders.create",
+                    ModuleCode = "orders",
+                    Description = "Create orders"
+                },
+                new Permission
+                {
+                    PermissionKey = "payments.record",
+                    ModuleCode = "pos",
+                    Description = "Record payments"
+                });
+            dbContext.RoleTemplates.Add(new RoleTemplate
+            {
+                RoleTemplateId = templateId,
+                Code = "platform-admin",
+                Name = "Platform administrator",
+                AllowedScopeMask = 1,
+                IsReadOnly = true,
+                CreatedAtUtc = now,
+                UpdatedAtUtc = now
+            });
+            dbContext.UserPlatformRoleTemplateAssignments.Add(new UserPlatformRoleTemplateAssignment
+            {
+                UserId = user.UserId,
+                RoleTemplateId = templateId,
+                AssignedAtUtc = now
+            });
+            await dbContext.SaveChangesAsync();
+        }
+
+        var token = await GetAntiforgeryTokenAsync();
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await PostLoginAsync("global-admin@example.test", user.Password, token)).StatusCode);
+
+        var organizations = await _client.GetFromJsonAsync<List<OrganizationSummaryResponse>>(
+            "/api/auth/organizations");
+        var organization = Assert.Single(organizations!);
+        Assert.Equal(active.OrganizationId, organization.OrganizationId);
+
+        var effective = await _client.GetFromJsonAsync<List<EffectivePermissionGrant>>(
+            $"/api/auth/organizations/{active.OrganizationId}/effective-permissions");
+        Assert.Equal(
+            new[]
+            {
+                new EffectivePermissionGrant("orders.create", "Organization", active.OrganizationId),
+                new EffectivePermissionGrant("payments.record", "Organization", active.OrganizationId)
+            },
+            effective);
+        var platformPermissions = await _client.GetFromJsonAsync<List<string>>(
+            "/api/auth/platform/effective-permissions");
+        Assert.Equal(new[] { "cities.manage", "platform.audit.read" }, platformPermissions);
+
+        using var verify = _factory.Services.CreateScope();
+        var verificationDb = verify.ServiceProvider.GetRequiredService<NaacDbContext>();
+        Assert.Empty(await verificationDb.OrganizationMemberships.ToListAsync());
     }
 
     [Fact]
@@ -521,6 +726,10 @@ public sealed class AuthEndpointsTests : IAsyncLifetime
 public sealed class NaacApiFactory : WebApplicationFactory<Program>
 {
     private readonly string _databaseName = $"NaacApiTests_{Guid.NewGuid():N}";
+    private readonly SaveChangesInterceptor? _saveChangesInterceptor;
+
+    public NaacApiFactory(SaveChangesInterceptor? saveChangesInterceptor = null) =>
+        _saveChangesInterceptor = saveChangesInterceptor;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -532,10 +741,17 @@ public sealed class NaacApiFactory : WebApplicationFactory<Program>
                 ["Cors:AngularOrigin"] = "http://localhost:4200"
             }));
         builder.ConfigureServices(services =>
-            services.AddDbContext<NaacDbContext>(options => options
-                .UseInMemoryDatabase(_databaseName)
-                // Transactional behavior is covered with SQLite in Naac.Persistence.Tests.
-                .ConfigureWarnings(warnings =>
-                    warnings.Ignore(InMemoryEventId.TransactionIgnoredWarning))));
+            services.AddDbContext<NaacDbContext>(options =>
+            {
+                options
+                    .UseInMemoryDatabase(_databaseName)
+                    // Transactional behavior is covered with SQLite in Naac.Persistence.Tests.
+                    .ConfigureWarnings(warnings =>
+                        warnings.Ignore(InMemoryEventId.TransactionIgnoredWarning));
+                if (_saveChangesInterceptor is not null)
+                {
+                    options.AddInterceptors(_saveChangesInterceptor);
+                }
+            }));
     }
 }

@@ -1,0 +1,277 @@
+<section aria-labelledby="organizations-heading">
+  <div class="section-heading">
+    <div>
+      <p class="eyebrow">ADMINISTRACIÓN GLOBAL</p>
+      <h2 id="organizations-heading">Organizaciones</h2>
+    </div>
+    <div class="heading-actions">
+      <button mat-stroked-button type="button" (click)="loadOrganizations()"
+        [disabled]="organizationsLoading()">
+        Actualizar
+      </button>
+      <button mat-flat-button type="button" (click)="openNewOrganization()"
+        [disabled]="savingOrganization()">
+        Crear organización
+      </button>
+    </div>
+  </div>
+
+  @if (organizationNotice(); as message) {
+    <p class="notice" role="status">{{ message }}</p>
+  }
+  @if (organizationActionError(); as message) {
+    <p class="error" role="alert">{{ message }}</p>
+  }
+
+  @if (showOrganizationEditor()) {
+    <section class="editor" aria-labelledby="organization-editor-heading">
+      <h3 id="organization-editor-heading">
+        {{ editingOrganization() ? 'Editar organización' : 'Crear organización' }}
+      </h3>
+      <form [formGroup]="organizationForm" (ngSubmit)="saveOrganization()">
+        <div class="fields">
+          <mat-form-field appearance="outline">
+            <mat-label>Razón social</mat-label>
+            <input matInput formControlName="legalName" maxlength="200" />
+            @if (organizationForm.controls.legalName.touched && organizationForm.controls.legalName.invalid) {
+              <mat-error>Es obligatoria y admite hasta 200 caracteres.</mat-error>
+            }
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Nombre comercial (opcional)</mat-label>
+            <input matInput formControlName="commercialName" maxlength="200" />
+            @if (organizationForm.controls.commercialName.touched
+              && organizationForm.controls.commercialName.invalid) {
+              <mat-error>Admite hasta 200 caracteres.</mat-error>
+            }
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Identificación fiscal (opcional)</mat-label>
+            <input matInput formControlName="taxIdentifier" maxlength="32" />
+            @if (organizationForm.controls.taxIdentifier.touched
+              && organizationForm.controls.taxIdentifier.invalid) {
+              <mat-error>Admite hasta 32 caracteres.</mat-error>
+            }
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Zona horaria IANA</mat-label>
+            <input matInput formControlName="timeZoneId" maxlength="64" placeholder="America/Bogota" />
+            @if (organizationForm.controls.timeZoneId.touched && organizationForm.controls.timeZoneId.invalid) {
+              <mat-error>Ingresa una zona horaria IANA válida de hasta 64 caracteres.</mat-error>
+            }
+          </mat-form-field>
+        </div>
+        <div class="form-actions">
+          <button mat-flat-button type="submit" [disabled]="savingOrganization()">
+            {{ savingOrganization() ? 'Guardando…' : editingOrganization() ? 'Guardar cambios' : 'Crear organización' }}
+          </button>
+          <button mat-button type="button" (click)="cancelOrganizationEdit()"
+            [disabled]="savingOrganization()">Cancelar</button>
+        </div>
+      </form>
+    </section>
+  }
+
+  @if (organizationsLoading()) {
+    <p role="status">Cargando organizaciones…</p>
+  } @else if (organizationsError(); as message) {
+    <p class="error" role="alert">{{ message }}</p>
+    @if (message !== 'Tu sesión terminó. Inicia sesión nuevamente.') {
+      <button mat-stroked-button type="button" (click)="loadOrganizations()">Reintentar</button>
+    }
+  } @else if (organizations().length === 0) {
+    <p class="empty-state">Todavía no hay organizaciones.</p>
+  } @else {
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Razón social</th>
+            <th scope="col">Nombre comercial</th>
+            <th scope="col">Estado</th>
+            <th scope="col">Zona horaria</th>
+            <th scope="col">Creada</th>
+            <th scope="col">Actualizada</th>
+            <th scope="col">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (organization of organizations(); track organization.organizationId) {
+            <tr>
+              <td>{{ organization.legalName }}</td>
+              <td>{{ organization.commercialName || '—' }}</td>
+              <td>{{ statusLabel(organization.status) }}</td>
+              <td>{{ organization.timeZoneId }}</td>
+              <td>{{ formatDate(organization.createdAtUtc) }}</td>
+              <td>{{ formatDate(organization.updatedAtUtc) }}</td>
+              <td class="row-actions">
+                @if (organization.status !== 'Closed') {
+                  <button mat-button type="button" (click)="editOrganization(organization)"
+                    [disabled]="savingOrganization()">
+                    Editar
+                  </button>
+                }
+                @if (organization.status === 'Active' || organization.status === 'Suspended') {
+                  <button mat-button type="button" (click)="changeStatus(organization)"
+                    [disabled]="changingStatusId() !== null">
+                    {{ changingStatusId() === organization.organizationId
+                      ? 'Actualizando…'
+                      : organization.status === 'Active' ? 'Suspender' : 'Activar' }}
+                  </button>
+                }
+                @if (organization.status === 'PendingSetup') {
+                  <button mat-button type="button" (click)="manageInvitations(organization)">
+                    Administrar invitación inicial
+                  </button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  @if (invitationOrganization(); as organization) {
+    <section class="invitations-panel" aria-labelledby="owner-invitations-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">ADMINISTRADOR ORGANIZACIONAL INICIAL</p>
+          <h3 id="owner-invitations-heading">{{ organization.legalName }}</h3>
+        </div>
+        <button mat-button type="button" (click)="closeInvitations()">Cerrar</button>
+      </div>
+
+      <p>
+        El enlace de invitación vence en 48 horas. Cópialo y compártelo de forma segura; solo se
+        mostrará inmediatamente después de crear o renovar la invitación.
+      </p>
+      @if (invitationNotice(); as message) {
+        <p class="notice" role="status">{{ message }}</p>
+      }
+      @if (invitationActionError(); as message) {
+        <p class="error" role="alert">{{ message }}</p>
+      }
+
+      @if (latestInvitation(); as created) {
+        <section class="invitation-result" aria-labelledby="owner-invitation-result-heading">
+          <h4 id="owner-invitation-result-heading">Enlace de aceptación de un solo uso</h4>
+          <p>Vence: {{ formatDate(created.expiresAtUtc) }}</p>
+          <div class="copy-field">
+            <input aria-label="Enlace de aceptación; solo visible después de crear la invitación"
+              [value]="created.acceptanceUrl" readonly />
+            <button mat-stroked-button type="button" (click)="copyAcceptanceUrl()">Copiar enlace</button>
+          </div>
+          @if (copyNotice(); as message) {
+            <p role="status">{{ message }}</p>
+          }
+        </section>
+      }
+
+      @if (pendingRevocation(); as revocation) {
+        <section class="confirmation-panel" aria-labelledby="owner-revocation-heading">
+          <h4 id="owner-revocation-heading">Confirma la revocación</h4>
+          <p>¿Revocar la invitación pendiente para {{ revocation.email }}?</p>
+          <div class="form-actions">
+            <button mat-button type="button" (click)="cancelRevocation()">Cancelar</button>
+            <button mat-flat-button type="button" (click)="confirmRevocation()"
+              [disabled]="activeInvitationAction() !== null">Revocar invitación</button>
+          </div>
+        </section>
+      }
+
+      @if (invitationsLoading()) {
+        <p role="status">Cargando invitaciones…</p>
+      } @else if (invitationsError(); as message) {
+        <p class="error" role="alert">{{ message }}</p>
+        <button mat-stroked-button type="button" (click)="loadInvitations()"
+          [disabled]="invitationsLoading()">Reintentar</button>
+      } @else {
+        <section aria-labelledby="owner-invitation-list-heading">
+          <div class="section-heading">
+            <h4 id="owner-invitation-list-heading">Invitaciones</h4>
+            <button mat-stroked-button type="button" (click)="loadInvitations()"
+              [disabled]="invitationsLoading()">Actualizar</button>
+          </div>
+          @if (invitations().length === 0) {
+            <p class="empty-state">No hay invitaciones para esta organización.</p>
+          } @else {
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Nombre</th>
+                    <th scope="col">Correo</th>
+                    <th scope="col">Estado</th>
+                    <th scope="col">Creada</th>
+                    <th scope="col">Vence</th>
+                    <th scope="col">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (invitation of invitations(); track invitation.invitationId) {
+                    <tr>
+                      <td>{{ invitation.displayName }}</td>
+                      <td>{{ invitation.email }}</td>
+                      <td>{{ invitation.status }}</td>
+                      <td>{{ formatDate(invitation.createdAtUtc) }}</td>
+                      <td>{{ formatDate(invitation.expiresAtUtc) }}</td>
+                      <td class="row-actions">
+                        @if (invitation.status === 'Pending') {
+                          <button mat-button type="button" (click)="requestRevocation(invitation)"
+                            [disabled]="activeInvitationAction() !== null">
+                            Revocar
+                          </button>
+                        } @else if (invitation.status === 'Expired') {
+                          <button mat-button type="button" (click)="renewInvitation(invitation)"
+                            [disabled]="savingInvitation()">
+                            {{ savingInvitation() ? 'Renovando…' : 'Renovar' }}
+                          </button>
+                        } @else {
+                          <span>—</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </section>
+
+        @if (hasPendingInvitation()) {
+          <p class="empty-state">
+            Ya hay una invitación pendiente. Revócala o espera a que venza antes de crear otra.
+          </p>
+        } @else {
+          <form class="invitation-form" [formGroup]="invitationForm" (ngSubmit)="createInvitation()">
+            <h4>Invitar administrador inicial</h4>
+            <div class="fields">
+              <mat-form-field appearance="outline">
+                <mat-label>Correo electrónico</mat-label>
+                <input matInput type="email" formControlName="email" autocomplete="email" maxlength="256" />
+                @if (invitationForm.controls.email.touched && invitationForm.controls.email.hasError('required')) {
+                  <mat-error>Ingresa el correo de la persona invitada.</mat-error>
+                } @else if (invitationForm.controls.email.touched && invitationForm.controls.email.hasError('email')) {
+                  <mat-error>Ingresa un correo válido.</mat-error>
+                } @else if (invitationForm.controls.email.touched && invitationForm.controls.email.hasError('maxlength')) {
+                  <mat-error>El correo admite hasta 256 caracteres.</mat-error>
+                }
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>Nombre visible</mat-label>
+                <input matInput formControlName="displayName" autocomplete="name" maxlength="120" />
+                @if (invitationForm.controls.displayName.touched && invitationForm.controls.displayName.invalid) {
+                  <mat-error>Ingresa un nombre de hasta 120 caracteres.</mat-error>
+                }
+              </mat-form-field>
+            </div>
+            <button mat-flat-button type="submit" [disabled]="savingInvitation()">
+              {{ savingInvitation() ? 'Creando…' : 'Crear invitación' }}
+            </button>
+          </form>
+        }
+      }
+    </section>
+  }
+</section>

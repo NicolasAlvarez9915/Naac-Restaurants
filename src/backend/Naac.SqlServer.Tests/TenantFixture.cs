@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Naac.Persistence;
 using Naac.Persistence.Entities;
@@ -70,6 +71,14 @@ public sealed class TenantFixture : IAsyncLifetime
                 CityId = CityId,
                 DepartmentName = "La Guajira",
                 Name = "Fonseca"
+            });
+            var platformAdmin = await scope.Db.RoleTemplates
+                .SingleAsync(item => item.Code == "platform-admin");
+            scope.Db.UserPlatformRoleTemplateAssignments.Add(new UserPlatformRoleTemplateAssignment
+            {
+                UserId = WithoutMemberships.Id,
+                RoleTemplateId = platformAdmin.RoleTemplateId,
+                AssignedAtUtc = DateTime.UtcNow
             });
             await scope.Db.SaveChangesAsync();
         }
@@ -272,21 +281,23 @@ public sealed class TenantScope : IAsyncDisposable
     public TenantScope(IServiceProvider services, Guid? userId, Guid? organizationId)
     {
         _scope = services.CreateAsyncScope();
-        var tenantContext = _scope.ServiceProvider.GetRequiredService<TenantContext>();
+        TenantContext = _scope.ServiceProvider.GetRequiredService<TenantContext>();
         if (userId is not null)
         {
-            tenantContext.SetUser(userId.Value);
+            TenantContext.SetUser(userId.Value);
         }
 
         if (organizationId is not null)
         {
-            tenantContext.SetValidatedOrganization(organizationId.Value);
+            TenantContext.SetValidatedOrganization(organizationId.Value);
         }
 
         Db = _scope.ServiceProvider.GetRequiredService<NaacDbContext>();
     }
 
     public NaacDbContext Db { get; }
+    public TenantContext TenantContext { get; }
+    public IServiceProvider ServiceProvider => _scope.ServiceProvider;
 
     public ValueTask DisposeAsync() => _scope.DisposeAsync();
 }

@@ -17,14 +17,45 @@ public sealed class TenantContext
     }
 
     /// <summary>
-    /// Sets the organization. Call it only after verifying that the user has an active membership
-    /// in it; never with an identifier taken directly from the client.
+    /// Sets the organization after validating an active membership or active platform-admin access
+    /// to an active organization; never with an unvalidated identifier from the client.
     /// </summary>
     public void SetValidatedOrganization(Guid organizationId)
     {
         if (UserId is null)
         {
             throw new InvalidOperationException("Set the user before selecting an organization.");
+        }
+
+        OrganizationId = organizationId;
+    }
+
+    /// <summary>
+    /// Sets the tenant after a high-entropy invitation token was resolved through its opaque hash.
+    /// Anonymous invitation acceptance relies on the organization-only SQL RLS predicate.
+    /// </summary>
+    public void SetValidatedOrganizationFromInvitationToken(Guid organizationId)
+    {
+        if (organizationId == Guid.Empty)
+        {
+            throw new ArgumentException("A resolved organization ID is required.", nameof(organizationId));
+        }
+
+        OrganizationId = organizationId;
+    }
+
+    /// <summary>
+    /// Sets the API-generated tenant while its authenticated owner's rows are created atomically.
+    /// </summary>
+    public void SetOrganizationForRegistrationCreation(Guid organizationId)
+    {
+        if (UserId is null)
+        {
+            throw new InvalidOperationException("Set the user before creating an organization.");
+        }
+        if (organizationId == Guid.Empty)
+        {
+            throw new ArgumentException("A generated organization ID is required.", nameof(organizationId));
         }
 
         OrganizationId = organizationId;

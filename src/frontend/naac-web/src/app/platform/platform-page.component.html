@@ -1,0 +1,271 @@
+<main class="platform-page">
+  <header>
+    <div>
+      <p class="eyebrow">NAAC RESTAURANTS</p>
+      <h1>Administración de plataforma</h1>
+      <p>Gestiona organizaciones, ciudades de referencia y auditoría global según tus permisos.</p>
+    </div>
+    <a mat-button routerLink="/organizations">Volver a organizaciones</a>
+  </header>
+
+  @if (permissionsLoading()) {
+    <p role="status">Verificando permisos de plataforma…</p>
+  } @else if (permissionsError(); as message) {
+    <p class="error" role="alert">{{ message }}</p>
+  } @else if (!canManageCities() && !canReadAudit() && !canManageOrganizations()) {
+    <p class="error" role="alert">Tu cuenta no tiene permisos de administración de plataforma.</p>
+  } @else {
+    @if (canManageCities() && canReadAudit()) {
+      <app-platform-administrators />
+    }
+
+    @if (canManageOrganizations()) {
+      <app-platform-organizations
+        (permissionDenied)="clearOrganizationPermission()"
+      />
+    }
+
+    @if (sectionAccessError(); as message) {
+      <p class="error" role="alert">{{ message }}</p>
+    }
+
+    @if (canManageCities()) {
+      <section aria-labelledby="cities-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">DATOS DE REFERENCIA</p>
+            <h2 id="cities-heading">Ciudades</h2>
+          </div>
+          <button mat-flat-button type="button" (click)="openNewCity()" [disabled]="citySaving()">
+            Crear ciudad
+          </button>
+        </div>
+
+        @if (cityNotice(); as message) {
+          <p class="notice" role="status">{{ message }}</p>
+        }
+        @if (cityActionError(); as message) {
+          <p class="error" role="alert">{{ message }}</p>
+        }
+
+        <form class="filters" [formGroup]="cityFilterForm" (ngSubmit)="applyCityFilters()">
+          <mat-form-field appearance="outline">
+            <mat-label>País</mat-label>
+            <input matInput formControlName="countryCode" maxlength="2" autocomplete="off" />
+            @if (cityFilterForm.controls.countryCode.touched && cityFilterForm.controls.countryCode.invalid) {
+              <mat-error>Usa dos letras mayúsculas.</mat-error>
+            }
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Estado</mat-label>
+            <mat-select formControlName="status">
+              <mat-option value="">Todos</mat-option>
+              <mat-option value="Active">Activa</mat-option>
+              <mat-option value="Inactive">Inactiva</mat-option>
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Buscar ciudad o departamento</mat-label>
+            <input matInput formControlName="search" maxlength="120" />
+            @if (cityFilterForm.controls.search.touched && cityFilterForm.controls.search.invalid) {
+              <mat-error>La búsqueda admite hasta 120 caracteres.</mat-error>
+            }
+          </mat-form-field>
+          <div class="filter-actions">
+            <button mat-flat-button type="submit" [disabled]="citiesLoading()">Filtrar</button>
+            <button mat-button type="button" (click)="clearCityFilters()" [disabled]="citiesLoading()">
+              Limpiar filtros
+            </button>
+          </div>
+        </form>
+
+        @if (showCityEditor()) {
+          <section class="editor" aria-labelledby="city-editor-heading">
+            <h3 id="city-editor-heading">{{ editingCity() ? 'Editar ciudad' : 'Crear ciudad' }}</h3>
+            <form [formGroup]="cityForm" (ngSubmit)="saveCity()">
+              <div class="fields">
+                <mat-form-field appearance="outline">
+                  <mat-label>País (código de 2 letras)</mat-label>
+                  <input matInput formControlName="countryCode" maxlength="2" autocomplete="country" />
+                  @if (cityForm.controls.countryCode.touched && cityForm.controls.countryCode.invalid) {
+                    <mat-error>Ingresa dos letras mayúsculas, por ejemplo CO.</mat-error>
+                  }
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Departamento</mat-label>
+                  <input matInput formControlName="departmentName" maxlength="100" />
+                  @if (cityForm.controls.departmentName.touched && cityForm.controls.departmentName.invalid) {
+                    <mat-error>Es obligatorio y admite hasta 100 caracteres.</mat-error>
+                  }
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Ciudad</mat-label>
+                  <input matInput formControlName="name" maxlength="120" />
+                  @if (cityForm.controls.name.touched && cityForm.controls.name.invalid) {
+                    <mat-error>Es obligatorio y admite hasta 120 caracteres.</mat-error>
+                  }
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Código oficial (opcional)</mat-label>
+                  <input matInput formControlName="officialCode" maxlength="12" />
+                  @if (cityForm.controls.officialCode.touched && cityForm.controls.officialCode.invalid) {
+                    <mat-error>Usa hasta 12 caracteres ASCII.</mat-error>
+                  }
+                </mat-form-field>
+              </div>
+              <div class="form-actions">
+                <button mat-flat-button type="submit" [disabled]="citySaving()">
+                  {{ citySaving() ? 'Guardando…' : editingCity() ? 'Guardar cambios' : 'Crear ciudad' }}
+                </button>
+                <button mat-button type="button" (click)="cancelCityEdit()" [disabled]="citySaving()">
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          </section>
+        }
+
+        @if (citiesLoading()) {
+          <p role="status">Cargando ciudades…</p>
+        } @else if (citiesError(); as message) {
+          <p class="error" role="alert">{{ message }}</p>
+          <button mat-stroked-button type="button" (click)="loadCities()">Reintentar</button>
+        } @else if (cities().length === 0) {
+          <p class="empty-state">No hay ciudades que coincidan con los filtros.</p>
+        } @else {
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">País</th>
+                  <th scope="col">Departamento</th>
+                  <th scope="col">Ciudad</th>
+                  <th scope="col">Código oficial</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (city of cities(); track city.cityId) {
+                  <tr>
+                    <td>{{ city.countryCode }}</td>
+                    <td>{{ city.departmentName }}</td>
+                    <td>{{ city.name }}</td>
+                    <td>{{ city.officialCode || '—' }}</td>
+                    <td>{{ city.status === 'Active' ? 'Activa' : 'Inactiva' }}</td>
+                    <td class="row-actions">
+                      <button mat-button type="button" (click)="editCity(city)" [disabled]="citySaving()">
+                        Editar
+                      </button>
+                      <button
+                        mat-button
+                        type="button"
+                        (click)="toggleCityStatus(city)"
+                        [disabled]="statusSavingCityId() !== null"
+                      >
+                        {{ statusSavingCityId() === city.cityId
+                          ? 'Actualizando…'
+                          : city.status === 'Active' ? 'Desactivar' : 'Activar' }}
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+    }
+
+    @if (canReadAudit()) {
+      <section aria-labelledby="audit-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">TRAZABILIDAD</p>
+            <h2 id="audit-heading">Auditoría de plataforma</h2>
+          </div>
+        </div>
+        @if (auditError(); as message) {
+          <p class="error" role="alert">{{ message }}</p>
+        }
+
+        <form class="filters audit-filters" [formGroup]="auditFiltersForm" (ngSubmit)="applyAuditFilters()">
+          <mat-form-field appearance="outline">
+            <mat-label>Acción</mat-label>
+            <input matInput formControlName="actionCode" maxlength="100" />
+            @if (auditFiltersForm.controls.actionCode.touched && auditFiltersForm.controls.actionCode.invalid) {
+              <mat-error>Hasta 100 caracteres.</mat-error>
+            }
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Tipo de sujeto</mat-label>
+            <input matInput formControlName="subjectType" maxlength="60" />
+            @if (auditFiltersForm.controls.subjectType.touched && auditFiltersForm.controls.subjectType.invalid) {
+              <mat-error>Hasta 60 caracteres.</mat-error>
+            }
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>ID del sujeto</mat-label>
+            <input matInput formControlName="subjectId" />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Desde (hora local, se convierte a UTC)</mat-label>
+            <input matInput type="datetime-local" formControlName="fromLocal" />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Hasta (hora local, se convierte a UTC)</mat-label>
+            <input matInput type="datetime-local" formControlName="toLocal" />
+          </mat-form-field>
+          <div class="filter-actions">
+            <button mat-flat-button type="submit" [disabled]="auditLoading()">Filtrar</button>
+            <button mat-button type="button" (click)="clearAuditFilters()" [disabled]="auditLoading()">
+              Limpiar filtros
+            </button>
+          </div>
+        </form>
+
+        @if (auditLoading()) {
+          <p role="status">Cargando eventos…</p>
+        } @else if (auditEvents().length === 0) {
+          <p class="empty-state">No hay eventos que coincidan con los filtros.</p>
+        } @else {
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Fecha</th>
+                  <th scope="col">Actor</th>
+                  <th scope="col">Acción</th>
+                  <th scope="col">Sujeto</th>
+                  <th scope="col">Detalles</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (event of auditEvents(); track event.auditEventId) {
+                  <tr>
+                    <td>{{ formatDate(event.occurredAtUtc) }}</td>
+                    <td>{{ event.actorUserId || 'Sistema' }}</td>
+                    <td><code>{{ event.actionCode }}</code></td>
+                    <td>
+                      <span>{{ event.subjectType }}</span>
+                      <code>{{ event.subjectId }}</code>
+                    </td>
+                    <td><pre>{{ event.detailsJson || 'Sin detalles' }}</pre></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+
+        <nav class="pagination" aria-label="Paginación de auditoría">
+          <button mat-button type="button" (click)="previousAuditPage()"
+            [disabled]="auditLoading() || auditPage() <= 1">Anterior</button>
+          <span>Página {{ auditPage() }} de {{ auditPageCount() }} · {{ auditTotalCount() }} eventos</span>
+          <button mat-button type="button" (click)="nextAuditPage()"
+            [disabled]="auditLoading() || auditPage() >= auditPageCount()">Siguiente</button>
+        </nav>
+      </section>
+    }
+  }
+</main>

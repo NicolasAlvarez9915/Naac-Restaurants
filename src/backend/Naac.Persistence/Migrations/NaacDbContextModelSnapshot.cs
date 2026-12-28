@@ -2659,6 +2659,104 @@ namespace Naac.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Naac.Persistence.Entities.OrganizationAdminInvitation", b =>
+                {
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationAdminInvitationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<DateTime?>("AcceptedAtUtc")
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid?>("AcceptedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2(3)")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("NormalizedEmail")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("binary(32)");
+
+                    b.HasKey("OrganizationId", "OrganizationAdminInvitationId")
+                        .HasName("PK_OrganizationAdminInvitation");
+
+                    b.HasIndex("AcceptedByUserId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("OrganizationId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_OrganizationAdminInvitation_Organization_Unresolved")
+                        .HasFilter("[AcceptedAtUtc] IS NULL AND [RevokedAtUtc] IS NULL");
+
+                    b.HasIndex("OrganizationId", "TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_OrganizationAdminInvitation_Organization_TokenHash");
+
+                    b.HasIndex("OrganizationId", "AcceptedAtUtc", "RevokedAtUtc", "ExpiresAtUtc")
+                        .IsDescending(false, false, false, true)
+                        .HasDatabaseName("IX_OrganizationAdminInvitation_State_ExpiresAtUtc");
+
+                    b.ToTable("OrganizationAdminInvitation", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrganizationAdminInvitation_ExpiresAfterCreated", "[ExpiresAtUtc] > [CreatedAtUtc]");
+
+                            t.HasCheckConstraint("CK_OrganizationAdminInvitation_NotAcceptedAndRevoked", "[AcceptedAtUtc] IS NULL OR [RevokedAtUtc] IS NULL");
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.OrganizationAdminInvitationTokenLookup", b =>
+                {
+                    b.Property<byte[]>("TokenHash")
+                        .HasMaxLength(32)
+                        .HasColumnType("binary(32)");
+
+                    b.Property<Guid>("OrganizationAdminInvitationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("TokenHash")
+                        .HasName("PK_OrganizationAdminInvitationTokenLookup");
+
+                    b.HasIndex("OrganizationId", "OrganizationAdminInvitationId");
+
+                    b.ToTable("OrganizationAdminInvitationTokenLookup", (string)null);
+                });
+
             modelBuilder.Entity("Naac.Persistence.Entities.OrganizationAuditEvent", b =>
                 {
                     b.Property<Guid>("AuditEventId")
@@ -2844,6 +2942,106 @@ namespace Naac.Persistence.Migrations
                     b.HasIndex("PermissionKey");
 
                     b.ToTable("OrganizationRolePermission", (string)null);
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.OrganizationStaffInvitation", b =>
+                {
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationStaffInvitationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<DateTime?>("AcceptedAtUtc")
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid?>("AcceptedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2(3)")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("NormalizedEmail")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("binary(32)");
+
+                    b.HasKey("OrganizationId", "OrganizationStaffInvitationId")
+                        .HasName("PK_OrganizationStaffInvitation");
+
+                    b.HasIndex("AcceptedByUserId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("OrganizationId", "NormalizedEmail")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_OrganizationStaffInvitation_Organization_NormalizedEmail_Unresolved")
+                        .HasFilter("[AcceptedAtUtc] IS NULL AND [RevokedAtUtc] IS NULL");
+
+                    b.HasIndex("OrganizationId", "TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_OrganizationStaffInvitation_Organization_TokenHash");
+
+                    b.HasIndex("OrganizationId", "AcceptedAtUtc", "RevokedAtUtc", "ExpiresAtUtc")
+                        .IsDescending(false, false, false, true)
+                        .HasDatabaseName("IX_OrganizationStaffInvitation_State_ExpiresAtUtc");
+
+                    b.ToTable("OrganizationStaffInvitation", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrganizationStaffInvitation_AcceptancePair", "([AcceptedAtUtc] IS NULL AND [AcceptedByUserId] IS NULL) OR ([AcceptedAtUtc] IS NOT NULL AND [AcceptedByUserId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_OrganizationStaffInvitation_ExpiresAfterCreated", "[ExpiresAtUtc] > [CreatedAtUtc]");
+
+                            t.HasCheckConstraint("CK_OrganizationStaffInvitation_NotAcceptedAndRevoked", "[AcceptedAtUtc] IS NULL OR [RevokedAtUtc] IS NULL");
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.OrganizationStaffInvitationTokenLookup", b =>
+                {
+                    b.Property<byte[]>("TokenHash")
+                        .HasMaxLength(32)
+                        .HasColumnType("binary(32)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrganizationStaffInvitationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("TokenHash")
+                        .HasName("PK_OrganizationStaffInvitationTokenLookup");
+
+                    b.HasIndex("OrganizationId", "OrganizationStaffInvitationId");
+
+                    b.ToTable("OrganizationStaffInvitationTokenLookup", (string)null);
                 });
 
             modelBuilder.Entity("Naac.Persistence.Entities.Payment", b =>
@@ -3509,6 +3707,133 @@ namespace Naac.Persistence.Migrations
                             Description = "Crear, configurar, activar/desactivar estaciones y rutas de preparación por sucursal.",
                             IsP1 = false,
                             ModuleCode = "kitchen"
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.PlatformAdminInvitation", b =>
+                {
+                    b.Property<Guid>("PlatformAdminInvitationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<DateTime?>("AcceptedAtUtc")
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<Guid?>("AcceptedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2(3)")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<string>("NormalizedEmail")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("datetime2(3)");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("binary(32)");
+
+                    b.HasKey("PlatformAdminInvitationId")
+                        .HasName("PK_PlatformAdminInvitation");
+
+                    b.HasIndex("AcceptedByUserId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("NormalizedEmail")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_PlatformAdminInvitation_NormalizedEmail_Unresolved")
+                        .HasFilter("[AcceptedAtUtc] IS NULL AND [RevokedAtUtc] IS NULL");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_PlatformAdminInvitation_TokenHash");
+
+                    b.HasIndex("AcceptedAtUtc", "RevokedAtUtc", "ExpiresAtUtc")
+                        .IsDescending(false, false, true)
+                        .HasDatabaseName("IX_PlatformAdminInvitation_State_ExpiresAtUtc");
+
+                    b.ToTable("PlatformAdminInvitation", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PlatformAdminInvitation_ExpiresAfterCreated", "[ExpiresAtUtc] > [CreatedAtUtc]");
+
+                            t.HasCheckConstraint("CK_PlatformAdminInvitation_NotAcceptedAndRevoked", "[AcceptedAtUtc] IS NULL OR [RevokedAtUtc] IS NULL");
+                        });
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.PlatformAuditEvent", b =>
+                {
+                    b.Property<Guid>("AuditEventId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<string>("ActionCode")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DetailsJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2(3)")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SubjectType")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(60)");
+
+                    b.HasKey("AuditEventId")
+                        .HasName("PK_PlatformAuditEvent");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("OccurredAtUtc", "AuditEventId")
+                        .IsDescending(true, false)
+                        .HasDatabaseName("IX_PlatformAuditEvent_OccurredAtUtc_AuditEventId");
+
+                    b.HasIndex("SubjectType", "SubjectId", "OccurredAtUtc")
+                        .IsDescending(false, false, true)
+                        .HasDatabaseName("IX_PlatformAuditEvent_SubjectType_SubjectId_OccurredAtUtc");
+
+                    b.ToTable("PlatformAuditEvent", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PlatformAuditEvent_DetailsJson", "[DetailsJson] IS NULL OR ISJSON([DetailsJson]) = 1");
                         });
                 });
 
@@ -5945,6 +6270,39 @@ namespace Naac.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Naac.Persistence.Entities.OrganizationAdminInvitation", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("AcceptedByUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_OrganizationAdminInvitation_AspNetUsers_AcceptedByUserId");
+
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_OrganizationAdminInvitation_AspNetUsers_CreatedByUserId");
+
+                    b.HasOne("Naac.Persistence.Entities.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_OrganizationAdminInvitation_Organization_OrganizationId");
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.OrganizationAdminInvitationTokenLookup", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.OrganizationAdminInvitation", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "OrganizationAdminInvitationId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_OrganizationAdminInvitationTokenLookup_OrganizationAdminInvitation");
+                });
+
             modelBuilder.Entity("Naac.Persistence.Entities.OrganizationAuditEvent", b =>
                 {
                     b.HasOne("Naac.Persistence.Entities.NaacUser", null)
@@ -6021,6 +6379,39 @@ namespace Naac.Persistence.Migrations
                     b.Navigation("Permission");
 
                     b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.OrganizationStaffInvitation", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("AcceptedByUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_OrganizationStaffInvitation_AspNetUsers_AcceptedByUserId");
+
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_OrganizationStaffInvitation_AspNetUsers_CreatedByUserId");
+
+                    b.HasOne("Naac.Persistence.Entities.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_OrganizationStaffInvitation_Organization_OrganizationId");
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.OrganizationStaffInvitationTokenLookup", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.OrganizationStaffInvitation", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "OrganizationStaffInvitationId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_OrganizationStaffInvitationTokenLookup_OrganizationStaffInvitation");
                 });
 
             modelBuilder.Entity("Naac.Persistence.Entities.Payment", b =>
@@ -6117,6 +6508,31 @@ namespace Naac.Persistence.Migrations
                         .HasPrincipalKey("OrganizationId", "RestaurantId", "BranchId", "PaymentRefundId", "PaymentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.PlatformAdminInvitation", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("AcceptedByUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_PlatformAdminInvitation_AspNetUsers_AcceptedByUserId");
+
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PlatformAdminInvitation_AspNetUsers_CreatedByUserId");
+                });
+
+            modelBuilder.Entity("Naac.Persistence.Entities.PlatformAuditEvent", b =>
+                {
+                    b.HasOne("Naac.Persistence.Entities.NaacUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_PlatformAuditEvent_AspNetUsers_ActorUserId");
                 });
 
             modelBuilder.Entity("Naac.Persistence.Entities.Product", b =>

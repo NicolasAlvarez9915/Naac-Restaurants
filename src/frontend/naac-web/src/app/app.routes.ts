@@ -7,6 +7,7 @@ import { kitchenBoardGuard } from './kitchen/kitchen-board.guard';
 import { kitchenRoutingGuard } from './kitchen/kitchen-routing.guard';
 import { managementGuard } from './organization-management/management.guard';
 import { ordersGuard } from './orders/orders.guard';
+import { platformGuard } from './platform/platform.guard';
 import { roleAdminGuard } from './roles/role-admin.guard';
 import { tablesGuard } from './tables/tables.guard';
 
@@ -23,6 +24,13 @@ export const routes: Routes = [
     canActivate: [anonymousGuard],
     loadComponent: () =>
       import('./auth/login-page.component').then((module) => module.LoginPageComponent),
+  },
+  {
+    path: 'organization-registration',
+    loadComponent: () =>
+      import('./auth/organization-registration.component').then(
+        (module) => module.OrganizationRegistrationComponent,
+      ),
   },
   {
     path: 'organizations/cash',
@@ -55,6 +63,26 @@ export const routes: Routes = [
       import('./organizations/organization-selection.component').then(
         (module) => module.OrganizationSelectionComponent,
       ),
+  },
+  {
+    path: 'platform/accept-invitation',
+    loadComponent: () =>
+      import('./platform/platform-invitation-acceptance.component').then(
+        (module) => module.PlatformInvitationAcceptanceComponent,
+      ),
+  },
+  {
+    path: 'platform/accept-organization-owner-invitation',
+    loadComponent: () =>
+      import('./platform/organization-owner-invitation-acceptance.component').then(
+        (module) => module.OrganizationOwnerInvitationAcceptanceComponent,
+      ),
+  },
+  {
+      path: 'platform',
+      canActivate: [platformGuard],
+      loadComponent: () =>
+        import('./platform/platform-page.component').then((module) => module.PlatformPageComponent),
   },
   {
     path: 'organizations/inventory',

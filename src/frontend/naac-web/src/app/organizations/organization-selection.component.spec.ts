@@ -3,10 +3,89 @@ import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthApiService } from '../auth/auth-api.service';
+import { SessionService } from '../auth/session.service';
+import { PlatformApiService } from '../platform/platform-api.service';
 import { OrganizationSelectionComponent } from './organization-selection.component';
 
 describe('OrganizationSelectionComponent', () => {
-  beforeEach(() => sessionStorage.clear());
+  beforeEach(() => {
+    sessionStorage.clear();
+    TestBed.configureTestingModule({
+      providers: [{
+        provide: PlatformApiService,
+        useValue: { effectivePermissions: () => of([]) },
+      }],
+    });
+  });
+
+  it('shows platform administration with permission even when there are no organizations', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: AuthApiService, useValue: { getOrganizations: () => of([]) } },
+      ],
+    });
+    TestBed.overrideProvider(PlatformApiService, {
+      useValue: { effectivePermissions: () => of(['cities.manage']) },
+    });
+    TestBed.inject(SessionService).currentUser.set({
+      userId: 'platform-admin',
+      email: 'platform@example.test',
+      displayName: 'Platform Admin',
+    });
+
+    const fixture = TestBed.createComponent(OrganizationSelectionComponent);
+    await fixture.whenStable();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('a[href="/platform"]')?.textContent)
+      .toContain('Administración de plataforma');
+    expect(host.querySelector('a[href="/organization-registration"]')).toBeNull();
+    expect(host.querySelector('.organization-list')).toBeNull();
+  });
+
+  it('hides platform administration without effective platform permissions', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: AuthApiService, useValue: { getOrganizations: () => of([]) } },
+      ],
+    });
+    TestBed.inject(SessionService).currentUser.set({
+      userId: 'platform-admin',
+      email: 'platform@example.test',
+      displayName: 'Platform Admin',
+    });
+
+    const fixture = TestBed.createComponent(OrganizationSelectionComponent);
+    await fixture.whenStable();
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('a[href="/platform"]')).toBeNull();
+  });
+
+  it('offers another organization to an authenticated non-platform administrator', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: AuthApiService, useValue: { getOrganizations: () => of([]) } },
+      ],
+    });
+    TestBed.overrideProvider(PlatformApiService, {
+      useValue: { effectivePermissions: () => of([]) },
+    });
+    TestBed.inject(SessionService).currentUser.set({
+      userId: 'organization-owner',
+      email: 'owner@example.test',
+      displayName: 'Owner',
+    });
+
+    const fixture = TestBed.createComponent(OrganizationSelectionComponent);
+    await fixture.whenStable();
+
+    expect((fixture.nativeElement as HTMLElement)
+      .querySelector('a[href="/organization-registration"]')?.textContent)
+      .toContain('Registrar otra organización');
+  });
 
   it('offers role administration only for organizations the user can manage', async () => {
     const api = {

@@ -1,0 +1,100 @@
+<main class="acceptance-page">
+  <section class="acceptance-card" aria-labelledby="acceptance-heading">
+    <p class="eyebrow">NAAC RESTAURANTS</p>
+    <h1 id="acceptance-heading">Invitación de administrador organizacional</h1>
+
+    @if (state() === 'loading' || state() === 'checking-session') {
+      <p role="status">
+        {{ state() === 'loading' ? 'Validando invitación…' : 'Comprobando la sesión…' }}
+      </p>
+    } @else if (state() === 'invalid') {
+      <p class="error" role="alert">
+        {{ message() || 'La invitación es inválida, venció, fue revocada o ya se utilizó.' }}
+      </p>
+      <a mat-button routerLink="/login">Iniciar sesión</a>
+    } @else if (state() === 'error') {
+      <p class="error" role="alert">{{ message() }}</p>
+      <a mat-button routerLink="/login">Ir a iniciar sesión</a>
+    } @else if (state() === 'success') {
+      <p class="notice" role="status">{{ message() || 'Invitación aceptada. Abriendo organizaciones…' }}</p>
+      <a mat-flat-button routerLink="/organizations">Continuar</a>
+    } @else if (invitation(); as invitation) {
+      <p>La invitación es para:</p>
+      <dl>
+        <dt>Nombre</dt>
+        <dd>{{ invitation.displayName }}</dd>
+        <dt>Correo</dt>
+        <dd>{{ invitation.email }}</dd>
+      </dl>
+
+      @if (message(); as message) {
+        <p class="error" role="alert">{{ message }}</p>
+      }
+
+      @if (state() === 'existing-account') {
+        <p>Has iniciado sesión con el correo invitado. Puedes aceptar sin cambiar tus credenciales.</p>
+        <button mat-flat-button type="button" [disabled]="accepting()" (click)="acceptExistingAccount()">
+          {{ accepting() ? 'Aceptando…' : 'Aceptar invitación' }}
+        </button>
+      } @else if (state() === 'session-mismatch') {
+        <p class="error" role="alert">
+          La sesión actual no corresponde al correo invitado. Inicia sesión con
+          <strong>{{ invitation.email }}</strong> y vuelve a abrir el enlace.
+        </p>
+        <div class="actions">
+          <a mat-button routerLink="/login">Iniciar sesión con otra cuenta</a>
+          <button mat-stroked-button type="button" (click)="logoutAndContinue()">
+            Cerrar sesión
+          </button>
+        </div>
+      } @else if (state() === 'choose-account') {
+        @if (accountMustSignIn()) {
+          <p>Para proteger la cuenta existente, inicia sesión con el correo invitado y vuelve a abrir el enlace.</p>
+          <a mat-button routerLink="/login">Iniciar sesión con la cuenta invitada</a>
+        } @else {
+          <p>
+            Si ya tienes una cuenta con este correo, inicia sesión con ella y vuelve a abrir el enlace.
+            Si todavía no tienes una cuenta, puedes crear una contraseña propia.
+          </p>
+          <div class="actions">
+            <a mat-button routerLink="/login">Ya tengo una cuenta: iniciar sesión</a>
+            <button mat-flat-button type="button" (click)="startNewAccount()">
+              Crear una cuenta nueva
+            </button>
+          </div>
+        }
+      } @else if (state() === 'new-account') {
+        <p>
+          Estás creando una identidad nueva. Si ya existe una cuenta con este correo, cancela y usa
+          el inicio de sesión; el enlace no modifica contraseñas existentes.
+        </p>
+        <a mat-button routerLink="/login">Ya tengo una cuenta: iniciar sesión</a>
+
+        <form [formGroup]="passwordForm" (ngSubmit)="acceptNewAccount()" novalidate>
+          <h2>Crear cuenta nueva</h2>
+          <mat-form-field appearance="outline">
+            <mat-label>Nueva contraseña</mat-label>
+            <input matInput type="password" autocomplete="new-password" formControlName="password" />
+            @if (passwordForm.controls.password.touched && passwordForm.controls.password.hasError('required')) {
+              <mat-error>Ingresa una contraseña para la cuenta nueva.</mat-error>
+            }
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Confirmar contraseña</mat-label>
+            <input matInput type="password" autocomplete="new-password"
+              formControlName="passwordConfirmation" />
+            @if (passwordForm.controls.passwordConfirmation.touched
+              && passwordForm.controls.passwordConfirmation.hasError('required')) {
+              <mat-error>Confirma la contraseña.</mat-error>
+            } @else if (passwordMismatch()) {
+              <mat-error>Las contraseñas no coinciden.</mat-error>
+            }
+          </mat-form-field>
+          <button mat-flat-button type="submit" [disabled]="accepting()">
+            {{ accepting() ? 'Aceptando…' : 'Crear cuenta y aceptar' }}
+          </button>
+        </form>
+      }
+    }
+  </section>
+</main>

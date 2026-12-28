@@ -7,11 +7,11 @@ using Naac.Persistence.Tenancy;
 
 namespace Naac.Persistence.Services;
 
-public sealed record InitialOrganizationSetupResult(NaacUser User, Guid OrganizationId);
+public sealed record InitialPlatformAdminSetupResult(NaacUser User);
 
-public sealed class InitialOrganizationSetupConflictException(string message) : Exception(message);
+public sealed class InitialPlatformAdminSetupConflictException(string message) : Exception(message);
 
-public sealed class InitialOrganizationSetupService(
+public sealed class InitialPlatformAdminSetupService(
     NaacDbContext dbContext,
     UserManager<NaacUser> userManager,
     RbacRoleService rbacRoleService,
@@ -23,14 +23,12 @@ public sealed class InitialOrganizationSetupService(
         !await dbContext.Users.AsNoTracking().AnyAsync(cancellationToken)
         && !await dbContext.Organizations.AsNoTracking().AnyAsync(cancellationToken);
 
-    public async Task<InitialOrganizationSetupResult> ProvisionAsync(
-        InitialOrganizationSetupRequest request,
+    public async Task<InitialPlatformAdminSetupResult> ProvisionAsync(
+        InitialPlatformAdminSetupRequest request,
         CancellationToken cancellationToken = default)
     {
         var userId = Guid.NewGuid();
-        var organizationId = Guid.NewGuid();
         tenantContext.SetUser(userId);
-        tenantContext.SetValidatedOrganization(organizationId);
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(
             IsolationLevel.Serializable,
@@ -38,7 +36,7 @@ public sealed class InitialOrganizationSetupService(
         await AcquireApplicationLockAsync(transaction, cancellationToken);
         if (!await IsRequiredAsync(cancellationToken))
         {
-            throw new InitialOrganizationSetupConflictException(
+            throw new InitialPlatformAdminSetupConflictException(
                 "La configuración inicial ya fue completada.");
         }
         if (!dbContext.Database.IsRelational())
@@ -47,7 +45,7 @@ public sealed class InitialOrganizationSetupService(
                 "La configuración inicial requiere una base de datos relacional.");
         }
 
-        var normalized = InitialOrganizationSetupRequestValidator.Validate(request);
+        var normalized = InitialPlatformAdminSetupRequestValidator.Validate(request);
         var now = DateTime.UtcNow;
         var user = new NaacUser
         {
@@ -64,38 +62,16 @@ public sealed class InitialOrganizationSetupService(
         if (!identityResult.Succeeded)
         {
             var errorCodes = string.Join(", ", identityResult.Errors.Select(error => error.Code));
-            throw new InitialOrganizationSetupIdentityException(
+            throw new InitialPlatformAdminSetupIdentityException(
                 $"Identity rechazó los datos de la cuenta ({errorCodes}).");
         }
 
-        var organization = new Organization
-        {
-            OrganizationId = organizationId,
-            LegalName = normalized.LegalName,
-            CommercialName = normalized.CommercialName,
-            Status = OrganizationStatus.Active,
-            CreatedAtUtc = now,
-            UpdatedAtUtc = now
-        };
-        var membership = new OrganizationMembership
-        {
-            MembershipId = Guid.NewGuid(),
-            UserId = user.Id,
-            OrganizationId = organization.OrganizationId,
-            Status = OrganizationMembershipStatus.Active,
-            CreatedAtUtc = now,
-            UpdatedAtUtc = now
-        };
-        dbContext.Organizations.Add(organization);
-        dbContext.OrganizationMemberships.Add(membership);
-        await dbContext.SaveChangesAsync(cancellationToken);
-        await rbacRoleService.BootstrapOrganizationAdminWithinTransactionAsync(
-            organization.OrganizationId,
+        await rbacRoleService.BootstrapPlatformAdminWithinTransactionAsync(
             user.Id,
             cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        return new InitialOrganizationSetupResult(user, organization.OrganizationId);
+        return new InitialPlatformAdminSetupResult(user);
     }
 
     private async Task AcquireApplicationLockAsync(
@@ -132,10 +108,10 @@ public sealed class InitialOrganizationSetupService(
         var result = Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken));
         if (result < 0)
         {
-            throw new InitialOrganizationSetupConflictException(
+            throw new InitialPlatformAdminSetupConflictException(
                 "No se pudo obtener el bloqueo para la configuración inicial.");
         }
     }
 }
 
-public sealed class InitialOrganizationSetupIdentityException(string message) : Exception(message);
+public sealed class InitialPlatformAdminSetupIdentityException(string message) : Exception(message);

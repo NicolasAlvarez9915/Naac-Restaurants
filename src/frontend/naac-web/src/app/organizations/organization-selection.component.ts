@@ -15,6 +15,9 @@ import { ROLES_MANAGE_PERMISSION } from '../roles/role-admin.guard';
 import { hasKitchenTicketsAccess } from '../kitchen/kitchen-board.guard';
 import { hasKitchenRoutingAccess } from '../kitchen/kitchen-routing.guard';
 import { hasTablesReadAccess } from '../tables/tables.guard';
+import { PlatformApiService } from '../platform/platform-api.service';
+import { CITIES_MANAGE_PERMISSION, PLATFORM_AUDIT_READ_PERMISSION } from '../platform/platform.guard';
+import { ActivatedRoute } from '@angular/router';
 
 @Component({
   imports: [MatButtonModule, RouterLink],
@@ -25,9 +28,23 @@ import { hasTablesReadAccess } from '../tables/tables.guard';
 export class OrganizationSelectionComponent implements OnInit {
   readonly session = inject(SessionService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   readonly loading = signal(true);
   readonly errorMessage = signal<string | null>(null);
   private readonly api = inject(AuthApiService);
+  private readonly platformApi = inject(PlatformApiService);
+  readonly platformPermissions = signal<ReadonlySet<string>>(new Set());
+  readonly platformPermissionsLoaded = signal(false);
+  readonly platformAccessError = signal<string | null>(null);
+  readonly canAccessPlatform = computed(() =>
+    this.platformPermissions().has(CITIES_MANAGE_PERMISSION)
+    || this.platformPermissions().has(PLATFORM_AUDIT_READ_PERMISSION),
+  );
+  readonly canRegisterAnotherOrganization = computed(() =>
+    this.session.currentUser() !== null
+    && this.platformPermissionsLoaded()
+    && !this.canAccessPlatform(),
+  );
   private readonly grants = toSignal(
     toObservable(this.session.selectedOrganizationId).pipe(
       switchMap((id) => {
@@ -61,6 +78,35 @@ export class OrganizationSelectionComponent implements OnInit {
   readonly canReadTables = computed(() => hasTablesReadAccess(this.grants()));
 
   ngOnInit(): void {
+    this.route.queryParamMap.subscribe((params) => {
+      const state = params.get('platformAccess');
+      this.platformAccessError.set(
+        state === 'denied'
+          ? 'No tienes permisos vigentes para administrar la plataforma.'
+          : state === 'unavailable'
+            ? 'No se pudieron verificar los permisos de plataforma. Inténtalo nuevamente.'
+            : null,
+      );
+    });
+    this.platformApi.effectivePermissions().subscribe({
+      next: (permissions) => {
+        this.platformPermissions.set(new Set(permissions));
+        this.platformPermissionsLoaded.set(true);
+      },
+      error: (error: unknown) => {
+        this.platformPermissions.set(new Set());
+        if (error instanceof HttpErrorResponse && error.status === 401) {
+          void this.router.navigateByUrl('/login');
+          return;
+        }
+
+        this.platformAccessError.set(
+          error instanceof HttpErrorResponse && error.status === 403
+            ? 'No se pudieron confirmar tus permisos de plataforma.'
+            : 'No se pudieron cargar los permisos de plataforma.',
+        );
+      },
+    });
     this.session.loadOrganizations().subscribe({
       next: () => this.loading.set(false),
       error: (error: unknown) => {

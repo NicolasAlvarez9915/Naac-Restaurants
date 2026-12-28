@@ -17,6 +17,16 @@ public sealed class NaacDbContext(DbContextOptions<NaacDbContext> options)
     public DbSet<OrganizationRolePermission> OrganizationRolePermissions => Set<OrganizationRolePermission>();
     public DbSet<MembershipRoleAssignment> MembershipRoleAssignments => Set<MembershipRoleAssignment>();
     public DbSet<OrganizationAuditEvent> OrganizationAuditEvents => Set<OrganizationAuditEvent>();
+    public DbSet<PlatformAuditEvent> PlatformAuditEvents => Set<PlatformAuditEvent>();
+    public DbSet<PlatformAdminInvitation> PlatformAdminInvitations => Set<PlatformAdminInvitation>();
+    public DbSet<OrganizationAdminInvitation> OrganizationAdminInvitations =>
+        Set<OrganizationAdminInvitation>();
+    public DbSet<OrganizationAdminInvitationTokenLookup> OrganizationAdminInvitationTokenLookups =>
+        Set<OrganizationAdminInvitationTokenLookup>();
+    public DbSet<OrganizationStaffInvitation> OrganizationStaffInvitations =>
+        Set<OrganizationStaffInvitation>();
+    public DbSet<OrganizationStaffInvitationTokenLookup> OrganizationStaffInvitationTokenLookups =>
+        Set<OrganizationStaffInvitationTokenLookup>();
     public DbSet<Permission> Permissions => Set<Permission>();
     public DbSet<PlatformCity> PlatformCities => Set<PlatformCity>();
     public DbSet<Organization> Organizations => Set<Organization>();
@@ -125,6 +135,9 @@ public sealed class NaacDbContext(DbContextOptions<NaacDbContext> options)
         if (Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
         {
             modelBuilder.Entity<OrganizationAuditEvent>()
+                .Property(auditEvent => auditEvent.DetailsJson)
+                .HasColumnType("TEXT");
+            modelBuilder.Entity<PlatformAuditEvent>()
                 .Property(auditEvent => auditEvent.DetailsJson)
                 .HasColumnType("TEXT");
         }

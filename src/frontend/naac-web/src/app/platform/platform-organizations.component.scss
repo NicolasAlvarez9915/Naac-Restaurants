@@ -1,0 +1,121 @@
+:host {
+  display: block;
+}
+
+.section-heading,
+.heading-actions,
+.form-actions,
+.row-actions,
+.copy-field {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.section-heading {
+  justify-content: space-between;
+  margin-bottom: 1.25rem;
+}
+
+.heading-actions,
+.form-actions,
+.row-actions {
+  flex-wrap: wrap;
+}
+
+h2,
+h3,
+h4,
+p {
+  margin-top: 0;
+}
+
+.eyebrow {
+  margin-bottom: 0.35rem;
+  color: #536477;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.editor,
+.invitations-panel,
+.invitation-result,
+.confirmation-panel {
+  padding: 1.25rem;
+  margin: 1.5rem 0;
+  border: 1px solid #d6dde5;
+  border-radius: 0.5rem;
+  background: #f8fafc;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: start;
+  gap: 0.5rem 1rem;
+}
+
+.fields mat-form-field,
+.copy-field input {
+  width: 100%;
+}
+
+.form-actions {
+  margin-top: 0.5rem;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid #d6dde5;
+  border-radius: 0.5rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+th,
+td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #e3e8ee;
+  vertical-align: top;
+}
+
+th {
+  background: #f3f6f9;
+  font-size: 0.85rem;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.copy-field input {
+  min-width: 16rem;
+  padding: 0.65rem;
+}
+
+.error {
+  color: #a32121;
+}
+
+.notice {
+  color: #17613a;
+}
+
+.empty-state {
+  padding: 1rem;
+  color: #536477;
+  background: #f8fafc;
+  border-radius: 0.5rem;
+}
+
+@media (max-width: 40rem) {
+  .section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

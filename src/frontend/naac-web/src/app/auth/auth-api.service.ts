@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { map, tap } from 'rxjs';
+import { map, switchMap, tap } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { AntiforgeryTokenStore } from './antiforgery-token.store';
 
@@ -30,12 +30,23 @@ export interface InitialSetupPayload {
   email: string;
   displayName: string;
   password: string;
-  legalName: string;
-  commercialName: string | null;
 }
 
-export interface InitialSetupResponse {
+export interface OrganizationRegistrationPayload {
+  email: string | null;
+  displayName: string | null;
+  password: string | null;
+  legalName: string;
+  commercialName: string | null;
+  taxIdentifier: string | null;
+  timeZoneId: string;
+}
+
+export interface OrganizationRegistrationCreated {
   organizationId: string;
+  legalName: string;
+  commercialName: string | null;
+  timeZoneId: string;
 }
 
 interface AntiforgeryTokenResponse {
@@ -86,10 +97,19 @@ export class AuthApiService {
     return this.http.get<InitialSetupStatus>(`${this.authUrl}/initial-setup`);
   }
 
-  createInitialOrganization(payload: InitialSetupPayload) {
-    return this.http.post<InitialSetupResponse>(
+  createInitialPlatformAdmin(payload: InitialSetupPayload) {
+    return this.http.post<void>(
       `${this.authUrl}/initial-setup`,
       payload,
+    );
+  }
+
+  createOrganizationRegistration(payload: OrganizationRegistrationPayload) {
+    return this.refreshAntiforgeryToken().pipe(
+      switchMap(() => this.http.post<OrganizationRegistrationCreated>(
+        `${this.authUrl}/organization-registrations`,
+        payload,
+      )),
     );
   }
 

@@ -5,7 +5,6 @@ import {
   AuthApiService,
   AuthenticatedSession,
   InitialSetupPayload,
-  InitialSetupResponse,
   OrganizationSummary,
 } from './auth-api.service';
 
@@ -42,13 +41,13 @@ export class SessionService {
     );
   }
 
-  createInitialOrganization(payload: InitialSetupPayload): Observable<InitialSetupResponse> {
+  createInitialPlatformAdmin(payload: InitialSetupPayload): Observable<void> {
     return this.api.refreshAntiforgeryToken().pipe(
-      switchMap(() => this.api.createInitialOrganization(payload)),
-      switchMap((result) => this.api.refreshAntiforgeryToken().pipe(
+      switchMap(() => this.api.createInitialPlatformAdmin(payload)),
+      switchMap(() => this.api.refreshAntiforgeryToken().pipe(
         switchMap(() => this.api.getSession()),
         tap((user) => this.currentUser.set(user)),
-        map(() => result),
+        map(() => undefined),
       )),
     );
   }

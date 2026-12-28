@@ -15,30 +15,28 @@ public static class AuthEndpoints
         var auth = endpoints.MapGroup("/api/auth");
 
         auth.MapGet("/initial-setup", async (
-            InitialOrganizationSetupService setupService,
+            InitialPlatformAdminSetupService setupService,
             CancellationToken cancellationToken) =>
             Results.Ok(new InitialSetupStatusResponse(
                 await setupService.IsRequiredAsync(cancellationToken))));
 
         auth.MapPost("/initial-setup", async (
             InitialSetupRequest request,
-            InitialOrganizationSetupService setupService,
+            InitialPlatformAdminSetupService setupService,
             SignInManager<NaacUser> signInManager,
             CancellationToken cancellationToken) =>
         {
-            InitialOrganizationSetupResult result;
+            InitialPlatformAdminSetupResult result;
             try
             {
                 result = await setupService.ProvisionAsync(
-                    new InitialOrganizationSetupRequest(
+                    new InitialPlatformAdminSetupRequest(
                         request.Email,
                         request.DisplayName,
-                        request.Password,
-                        request.LegalName,
-                        request.CommercialName),
+                        request.Password),
                     cancellationToken);
             }
-            catch (InitialOrganizationSetupConflictException exception)
+            catch (InitialPlatformAdminSetupConflictException exception)
             {
                 return Results.Conflict(new { error = exception.Message });
             }
@@ -46,7 +44,7 @@ public static class AuthEndpoints
             {
                 return Results.BadRequest(new { error = exception.Message });
             }
-            catch (InitialOrganizationSetupIdentityException exception)
+            catch (InitialPlatformAdminSetupIdentityException exception)
             {
                 return Results.BadRequest(new { error = exception.Message });
             }
@@ -56,7 +54,7 @@ public static class AuthEndpoints
             }
 
             await signInManager.SignInAsync(result.User, isPersistent: false);
-            return Results.Ok(new InitialSetupResponse(result.OrganizationId));
+            return Results.NoContent();
         });
 
         auth.MapGet("/antiforgery", (HttpContext context, IAntiforgery antiforgery) =>
@@ -130,6 +128,7 @@ public static class AuthEndpoints
         auth.MapGet("/organizations", async (
                 NaacDbContext dbContext,
                 UserManager<NaacUser> userManager,
+                PermissionResolver permissionResolver,
                 HttpContext context) =>
             {
                 var user = await userManager.GetUserAsync(context.User);
@@ -138,18 +137,36 @@ public static class AuthEndpoints
                     return Results.Unauthorized();
                 }
 
-                var organizations = await dbContext.OrganizationMemberships
-                    .AsNoTracking()
-                    .Where(membership =>
-                        membership.UserId == user.Id
-                        && membership.Status == OrganizationMembershipStatus.Active
-                        && membership.Organization.Status == OrganizationStatus.Active)
-                    .OrderBy(membership => membership.Organization.LegalName)
-                    .Select(membership => new OrganizationSummaryResponse(
-                        membership.OrganizationId,
-                        membership.Organization.LegalName,
-                        membership.Organization.CommercialName))
-                    .ToListAsync();
+                List<OrganizationSummaryResponse> organizations;
+                if (await permissionResolver.IsPlatformAdminAsync(
+                        context.User,
+                        context.RequestAborted))
+                {
+                    organizations = await dbContext.Organizations
+                        .AsNoTracking()
+                        .Where(organization => organization.Status == OrganizationStatus.Active)
+                        .OrderBy(organization => organization.LegalName)
+                        .Select(organization => new OrganizationSummaryResponse(
+                            organization.OrganizationId,
+                            organization.LegalName,
+                            organization.CommercialName))
+                        .ToListAsync(context.RequestAborted);
+                }
+                else
+                {
+                    organizations = await dbContext.OrganizationMemberships
+                        .AsNoTracking()
+                        .Where(membership =>
+                            membership.UserId == user.Id
+                            && membership.Status == OrganizationMembershipStatus.Active
+                            && membership.Organization.Status == OrganizationStatus.Active)
+                        .OrderBy(membership => membership.Organization.LegalName)
+                        .Select(membership => new OrganizationSummaryResponse(
+                            membership.OrganizationId,
+                            membership.Organization.LegalName,
+                            membership.Organization.CommercialName))
+                        .ToListAsync(context.RequestAborted);
+                }
 
                 return Results.Ok(organizations);
             })
@@ -171,6 +188,20 @@ public static class AuthEndpoints
             })
             .RequireAuthorization();
 
+        auth.MapGet("/platform/effective-permissions", async (
+                HttpContext context,
+                PermissionResolver permissionResolver) =>
+            {
+                var permissions = await permissionResolver.GetEffectivePlatformPermissionsAsync(
+                    context.User,
+                    context.RequestAborted);
+
+                return permissions is null
+                    ? Results.Unauthorized()
+                    : Results.Ok(permissions);
+            })
+            .RequireAuthorization();
+
         return endpoints;
     }
 
@@ -185,13 +216,9 @@ public sealed record LoginRequest(string? Email, string? Password);
 public sealed record InitialSetupRequest(
     string? Email,
     string? DisplayName,
-    string? Password,
-    string? LegalName,
-    string? CommercialName);
+    string? Password);
 
 public sealed record InitialSetupStatusResponse(bool Required);
-
-public sealed record InitialSetupResponse(Guid OrganizationId);
 
 public sealed record AntiforgeryTokenResponse(string RequestToken);
 

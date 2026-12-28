@@ -4,8 +4,12 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Naac.Api.Authentication;
 using Naac.Api.Authorization;
+using Naac.Api.Platform;
 using Naac.Api.Rbac;
+using Naac.Persistence;
 using Naac.Persistence.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Naac.SqlServer.Tests;
@@ -101,6 +105,120 @@ public sealed class TenantApiTests(TenantFixture fixture) : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Conflict, lastAdministrator.StatusCode);
 
         await RemoveRoleAsync(role.RoleId);
+    }
+
+    [Fact]
+    public async Task ConcurrentInvitationAcceptanceCreatesOneGlobalAdministrator()
+    {
+        using var firstClient = await LoginAsync(fixture.WithoutMemberships);
+        using var secondClient = await LoginAsync(fixture.WithoutMemberships);
+
+        var creation = await firstClient.PostAsJsonAsync(
+            "/api/platform/admin-invitations",
+            new PlatformAdminInvitationRequest(
+                "concurrent-platform-admin@example.test",
+                "Concurrent Admin"));
+        Assert.Equal(HttpStatusCode.Created, creation.StatusCode);
+        var invitation = await creation.Content
+            .ReadFromJsonAsync<PlatformAdminInvitationCreatedResponse>();
+        var token = Uri.UnescapeDataString(
+            new Uri(invitation!.AcceptanceUrl).Query["?token=".Length..]);
+        var acceptancePath =
+            $"/api/auth/platform/admin-invitations/{Uri.EscapeDataString(token)}/accept";
+        var acceptanceRequest = new PlatformAdminInvitationAcceptRequest("NaacRls-Test-1!");
+
+        var responses = await Task.WhenAll(
+            firstClient.PostAsJsonAsync(acceptancePath, acceptanceRequest),
+            secondClient.PostAsJsonAsync(acceptancePath, acceptanceRequest));
+
+        Assert.Contains(responses, response => response.StatusCode == HttpStatusCode.NoContent);
+        Assert.Contains(responses, response => response.StatusCode == HttpStatusCode.Conflict);
+        foreach (var response in responses)
+        {
+            response.Dispose();
+        }
+
+        await using var scope = fixture.CreateScope();
+        var user = await scope.Db.Users.SingleAsync(
+            item => item.NormalizedEmail == "CONCURRENT-PLATFORM-ADMIN@EXAMPLE.TEST");
+        Assert.Single(await scope.Db.UserPlatformRoleTemplateAssignments
+            .Where(item => item.UserId == user.Id
+                && item.RoleTemplate.Code == "platform-admin")
+            .ToListAsync());
+        Assert.Empty(await scope.Db.OrganizationMemberships
+            .Where(item => item.UserId == user.Id)
+            .ToListAsync());
+        var savedInvitation = await scope.Db.PlatformAdminInvitations
+            .SingleAsync(item => item.PlatformAdminInvitationId == invitation.InvitationId);
+        Assert.Equal(user.Id, savedInvitation.AcceptedByUserId);
+    }
+
+    [Fact]
+    public async Task InvitationAcceptanceRollsBackUserAndAssignmentWhenAuditFails()
+    {
+        using var client = await LoginAsync(fixture.WithoutMemberships);
+        const string invitedEmail = "atomic-platform-admin@example.test";
+        var creation = await client.PostAsJsonAsync(
+            "/api/platform/admin-invitations",
+            new PlatformAdminInvitationRequest(invitedEmail, "Atomic Admin"));
+        Assert.Equal(HttpStatusCode.Created, creation.StatusCode);
+        var invitation = await creation.Content
+            .ReadFromJsonAsync<PlatformAdminInvitationCreatedResponse>();
+        var token = Uri.UnescapeDataString(
+            new Uri(invitation!.AcceptanceUrl).Query["?token=".Length..]);
+
+        await using (var scope = fixture.CreateScope())
+        {
+            await scope.Db.Database.ExecuteSqlRawAsync(
+                """
+                CREATE TRIGGER dbo.TR_TestRejectPlatformAdminInvitationAudit
+                ON dbo.PlatformAuditEvent
+                AFTER INSERT
+                AS
+                BEGIN
+                    IF EXISTS (
+                        SELECT 1
+                        FROM inserted
+                        WHERE ActionCode = 'platform.admin-invitation.accepted'
+                    )
+                    BEGIN
+                        THROW 51000, 'Reject invitation acceptance audit for test.', 1;
+                    END
+                END
+                """);
+        }
+
+        try
+        {
+            var failure = await Record.ExceptionAsync(() => client.PostAsJsonAsync(
+                $"/api/auth/platform/admin-invitations/{Uri.EscapeDataString(token)}/accept",
+                new PlatformAdminInvitationAcceptRequest("NaacRls-Test-1!")));
+            Assert.NotNull(failure);
+            Assert.Contains(
+                "Reject invitation acceptance audit for test.",
+                failure!.ToString(),
+                StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            await using var scope = fixture.CreateScope();
+            await scope.Db.Database.ExecuteSqlRawAsync(
+                "DROP TRIGGER dbo.TR_TestRejectPlatformAdminInvitationAudit");
+        }
+
+        await using var verification = fixture.CreateScope();
+        Assert.False(await verification.Db.Users.AnyAsync(
+            user => user.NormalizedEmail == "ATOMIC-PLATFORM-ADMIN@EXAMPLE.TEST"));
+        Assert.Empty(await verification.Db.UserPlatformRoleTemplateAssignments
+            .Where(item => item.User.NormalizedEmail == "ATOMIC-PLATFORM-ADMIN@EXAMPLE.TEST")
+            .ToListAsync());
+        var savedInvitation = await verification.Db.PlatformAdminInvitations
+            .SingleAsync(item => item.PlatformAdminInvitationId == invitation.InvitationId);
+        Assert.Null(savedInvitation.AcceptedAtUtc);
+        Assert.Null(savedInvitation.AcceptedByUserId);
+        Assert.False(await verification.Db.PlatformAuditEvents.AnyAsync(item =>
+            item.SubjectId == invitation.InvitationId
+            && item.ActionCode == "platform.admin-invitation.accepted"));
     }
 
     // The fixture is shared and expects one role per organization; the API cannot delete roles.

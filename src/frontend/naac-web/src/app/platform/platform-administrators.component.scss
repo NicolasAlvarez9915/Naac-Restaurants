@@ -1,0 +1,135 @@
+:host {
+  display: block;
+}
+
+.administrators-section {
+  padding: 1.25rem;
+  border: 1px solid #d6dde5;
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+.section-heading,
+.fields,
+.copy-field {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.section-heading {
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+h2,
+h3,
+p {
+  margin-top: 0;
+}
+
+.eyebrow {
+  margin-bottom: 0.35rem;
+  color: #536477;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.invitation-form,
+.invitation-result,
+.administrators-section > section {
+  margin-top: 1.75rem;
+}
+
+.invitation-form {
+  padding: 1rem;
+  border-radius: 0.5rem;
+  background: #f8fafc;
+}
+
+.confirmation-panel {
+  padding: 1rem;
+  margin: 1rem 0;
+  border: 1px solid #d6a64c;
+  border-radius: 0.5rem;
+  background: #fff9e9;
+}
+
+.confirmation-actions {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.fields {
+  align-items: flex-start;
+}
+
+.fields mat-form-field {
+  flex: 1;
+  min-width: 14rem;
+}
+
+.copy-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.7rem;
+  border: 1px solid #aeb9c5;
+  border-radius: 0.25rem;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid #d6dde5;
+  border-radius: 0.5rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+th,
+td {
+  padding: 0.7rem 0.9rem;
+  border-bottom: 1px solid #e3e8ee;
+  vertical-align: top;
+}
+
+th {
+  background: #f3f6f9;
+  font-size: 0.85rem;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.error {
+  color: #a32121;
+}
+
+.notice {
+  color: #17613a;
+}
+
+.empty-state {
+  padding: 0.75rem;
+  color: #536477;
+  background: #f8fafc;
+  border-radius: 0.5rem;
+}
+
+@media (max-width: 42rem) {
+  .fields,
+  .copy-field {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .fields mat-form-field {
+    min-width: 0;
+    width: 100%;
+  }
+}

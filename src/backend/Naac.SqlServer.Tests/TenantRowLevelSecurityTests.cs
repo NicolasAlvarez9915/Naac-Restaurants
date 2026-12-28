@@ -1,6 +1,10 @@
 using System.Data;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Naac.Api.Authorization;
+using Naac.Api.Tenancy;
 using Naac.Persistence;
 using Naac.Persistence.Entities;
 using Naac.Persistence.Tenancy;
@@ -198,6 +202,46 @@ public sealed class TenantRowLevelSecurityTests(TenantFixture fixture)
         await using var outsider = fixture.CreateScope(fixture.WithoutMemberships.Id);
         await RlsAssert.BlockedAsync(() => outsider.Db.Database.ExecuteSqlAsync(
             $"INSERT dbo.OrganizationMembership (UserId, OrganizationId) VALUES ({fixture.WithoutMemberships.Id}, {fixture.A.OrganizationId})"));
+    }
+
+    [Fact]
+    public async Task PlatformAdminWithoutMembershipIsLimitedToTheValidatedRouteTenantByRls()
+    {
+        await using var scope = fixture.CreateScope(fixture.WithoutMemberships.Id);
+        Assert.Empty(await scope.Db.OrganizationMemberships.AsNoTracking().ToListAsync());
+
+        var tenantContext = scope.TenantContext;
+        var request = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        request.User = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(ClaimTypes.NameIdentifier, fixture.WithoutMemberships.Id.ToString())],
+            authenticationType: "test"));
+        request.Request.RouteValues["organizationId"] = fixture.A.OrganizationId.ToString();
+
+        await new TenantContextMiddleware(_ => Task.CompletedTask).InvokeAsync(
+            request,
+            tenantContext,
+            new PermissionResolver(scope.Db));
+
+        Assert.Equal(StatusCodes.Status200OK, request.Response.StatusCode);
+        Assert.Equal(fixture.WithoutMemberships.Id, tenantContext.UserId);
+        Assert.Equal(fixture.A.OrganizationId, tenantContext.OrganizationId);
+        Assert.Equal(1, await scope.Db.Restaurants.CountAsync(
+            restaurant => restaurant.RestaurantId == fixture.A.RestaurantId));
+        Assert.Equal(0, await scope.Db.Restaurants.CountAsync(
+            restaurant => restaurant.RestaurantId == fixture.B.RestaurantId));
+        Assert.Equal(0, await scope.Db.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE dbo.Restaurant SET Name = N'Cross tenant changed' WHERE OrganizationId = {fixture.B.OrganizationId}"));
+
+        await RlsAssert.BlockedAsync(() => scope.Db.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT dbo.Restaurant (RestaurantId, OrganizationId, Name) VALUES ({Guid.NewGuid()}, {fixture.B.OrganizationId}, N'Cross tenant')"));
+        Assert.Equal(1, await scope.Db.Restaurants.CountAsync(
+            restaurant => restaurant.RestaurantId == fixture.A.RestaurantId));
+
+        await using var otherTenant = fixture.CreateScope(fixture.WithoutMemberships.Id, fixture.B.OrganizationId);
+        Assert.Equal("Restaurant", await otherTenant.Db.Restaurants
+            .Where(restaurant => restaurant.RestaurantId == fixture.B.RestaurantId)
+            .Select(restaurant => restaurant.Name)
+            .SingleAsync());
     }
 
     [Theory]

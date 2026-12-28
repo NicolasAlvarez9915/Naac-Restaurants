@@ -36,14 +36,6 @@ export class InitialSetupPageComponent implements OnInit {
       nonNullable: true,
       validators: [Validators.required, Validators.minLength(6)],
     }),
-    legalName: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.required, Validators.maxLength(200)],
-    }),
-    commercialName: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.maxLength(200)],
-    }),
   });
 
   ngOnInit(): void {
@@ -75,12 +67,10 @@ export class InitialSetupPageComponent implements OnInit {
     const form = this.form.getRawValue();
     this.submitting.set(true);
     this.errorMessage.set(null);
-    this.session.createInitialOrganization({
+    this.session.createInitialPlatformAdmin({
       email: form.email.trim(),
       displayName: form.displayName.trim(),
       password: form.password,
-      legalName: form.legalName.trim(),
-      commercialName: form.commercialName.trim() || null,
     }).subscribe({
       next: () => void this.router.navigateByUrl('/organizations'),
       error: (error: unknown) => {

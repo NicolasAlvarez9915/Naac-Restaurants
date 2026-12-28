@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 using Naac.Api.Authorization;
 using Naac.Api.Authentication;
 using Naac.Api.Catalog;
@@ -11,12 +12,14 @@ using Naac.Api.Inventory;
 using Naac.Api.Kitchen;
 using Naac.Api.Orders;
 using Naac.Api.Organizations;
+using Naac.Api.Platform;
 using Naac.Api.Rbac;
 using Naac.Api.Tenancy;
 using Naac.Persistence;
 using Naac.Persistence.Entities;
 using Naac.Persistence.Services;
 using Naac.Persistence.Tenancy;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 var angularOrigin = builder.Configuration["Cors:AngularOrigin"];
@@ -83,12 +86,27 @@ builder.Services.AddScoped<InventoryService>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<OrderContextService>();
 builder.Services.AddScoped<CashContextService>();
-builder.Services.AddScoped<InitialOrganizationSetupService>();
+builder.Services.AddScoped<InitialPlatformAdminSetupService>();
 builder.Services.AddScoped<KitchenRoutingService>();
 builder.Services.AddScoped<KitchenWorkflowService>();
 builder.Services.AddScoped<RbacRoleService>();
 builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
 builder.Services.AddAuthorization();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(
+        OrganizationSelfRegistrationEndpoints.RateLimitPolicyName,
+        context => RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                AutoReplenishment = true,
+                PermitLimit = 5,
+                QueueLimit = 0,
+                Window = TimeSpan.FromMinutes(15)
+            }));
+});
 builder.Services.AddAntiforgery(options =>
 {
     options.HeaderName = "X-XSRF-TOKEN";
@@ -112,6 +130,7 @@ builder.Services.AddHealthChecks();
 var app = builder.Build();
 
 app.UseRouting();
+app.UseRateLimiter();
 app.UseCors("Angular");
 app.UseAuthentication();
 app.Use(async (context, next) =>
@@ -142,6 +161,12 @@ app.MapHealthChecks("/healthz");
 app.MapAuthEndpoints();
 app.MapOrganizationRoleAdminEndpoints();
 app.MapOrganizationManagementEndpoints();
+app.MapPlatformAdministrationEndpoints();
+app.MapPlatformAdminInvitationEndpoints();
+app.MapPlatformOrganizationEndpoints();
+app.MapOrganizationAdminInvitationEndpoints();
+app.MapOrganizationStaffInvitationEndpoints();
+app.MapOrganizationSelfRegistrationEndpoints();
 app.MapCatalogEndpoints();
 app.MapInventoryEndpoints();
 app.MapOrderEndpoints();

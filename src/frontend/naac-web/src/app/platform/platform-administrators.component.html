@@ -1,0 +1,182 @@
+<section class="administrators-section" aria-labelledby="administrators-heading">
+  <div class="section-heading">
+    <div>
+      <p class="eyebrow">ACCESO GLOBAL</p>
+      <h2 id="administrators-heading">Administradores e invitaciones</h2>
+    </div>
+    @if (canAdminister()) {
+      <button mat-stroked-button type="button" (click)="loadAdministrators()"
+        [disabled]="administratorsLoading()">
+        Actualizar
+      </button>
+    }
+  </div>
+
+  @if (notice(); as message) {
+    <p class="notice" role="status">{{ message }}</p>
+  }
+  @if (actionError(); as message) {
+    <p class="error" role="alert">{{ message }}</p>
+  }
+  @if (pendingRevocation(); as confirmation) {
+    <section class="confirmation-panel" aria-labelledby="revocation-confirmation-heading">
+      <h3 id="revocation-confirmation-heading">Confirma la acción</h3>
+      <p>{{ confirmation.message }}</p>
+      <div class="confirmation-actions">
+        <button mat-button type="button" (click)="cancelRevocation()">Cancelar</button>
+        <button mat-flat-button type="button" [disabled]="activeAction() !== null"
+          (click)="confirmRevocation()">Confirmar revocación</button>
+      </div>
+    </section>
+  }
+
+  @if (administratorsLoading()) {
+    <p role="status">Verificando acceso y cargando administradores…</p>
+  } @else if (administratorsError(); as message) {
+    <p class="error" role="alert">{{ message }}</p>
+    @if (message !== 'Tu sesión terminó. Inicia sesión nuevamente.'
+      && !message.startsWith('No tienes autorización')) {
+      <button mat-stroked-button type="button" (click)="loadAdministrators()">Reintentar</button>
+    }
+  } @else if (canAdminister()) {
+    <form class="invitation-form" [formGroup]="invitationForm" (ngSubmit)="createInvitation()">
+      <h3>Invitar administrador</h3>
+      <p>
+        La invitación vence en 48 horas. El enlace se muestra una sola vez; cópialo antes de salir
+        de esta página.
+      </p>
+      <div class="fields">
+        <mat-form-field appearance="outline">
+          <mat-label>Correo electrónico</mat-label>
+          <input matInput type="email" formControlName="email" autocomplete="email" maxlength="256" />
+          @if (invitationForm.controls.email.touched && invitationForm.controls.email.hasError('required')) {
+            <mat-error>Ingresa el correo de la persona invitada.</mat-error>
+          } @else if (invitationForm.controls.email.touched && invitationForm.controls.email.hasError('email')) {
+            <mat-error>Ingresa un correo válido.</mat-error>
+          } @else if (invitationForm.controls.email.touched && invitationForm.controls.email.hasError('maxlength')) {
+            <mat-error>El correo admite hasta 256 caracteres.</mat-error>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Nombre visible</mat-label>
+          <input matInput formControlName="displayName" autocomplete="name" maxlength="120" />
+          @if (invitationForm.controls.displayName.touched && invitationForm.controls.displayName.invalid) {
+            <mat-error>Ingresa un nombre de hasta 120 caracteres.</mat-error>
+          }
+        </mat-form-field>
+      </div>
+      <button mat-flat-button type="submit" [disabled]="savingInvitation()">
+        {{ savingInvitation() ? 'Creando…' : 'Crear invitación' }}
+      </button>
+    </form>
+
+    @if (latestInvitation(); as invitation) {
+      <section class="invitation-result" aria-labelledby="invitation-result-heading">
+        <h3 id="invitation-result-heading">Enlace de aceptación de un solo uso</h3>
+        <p>Vence: {{ formatDate(invitation.expiresAtUtc) }}</p>
+        <div class="copy-field">
+          <input aria-label="Enlace de aceptación; solo visible después de crear la invitación"
+            [value]="invitation.acceptanceUrl" readonly />
+          <button mat-stroked-button type="button" (click)="copyAcceptanceUrl()">Copiar enlace</button>
+        </div>
+        @if (copyNotice(); as message) {
+          <p role="status">{{ message }}</p>
+        }
+      </section>
+    }
+
+    <section aria-labelledby="current-administrators-heading">
+      <div class="section-heading">
+        <h3 id="current-administrators-heading">Administradores actuales</h3>
+      </div>
+      @if (administratorsLoading()) {
+        <p role="status">Cargando administradores…</p>
+      } @else if (administrators().length === 0) {
+        <p class="empty-state">No hay administradores para mostrar.</p>
+      } @else {
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Nombre</th>
+                <th scope="col">Correo</th>
+                <th scope="col">Estado</th>
+                <th scope="col">Asignado</th>
+                <th scope="col">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (administrator of administrators(); track administrator.userId) {
+                <tr>
+                  <td>{{ administrator.displayName }}</td>
+                  <td>{{ administrator.email }}</td>
+                  <td>{{ administrator.status }}</td>
+                  <td>{{ formatDate(administrator.assignedAtUtc) }}</td>
+                  <td>
+                    <button mat-button type="button"
+                      [disabled]="activeAction() !== null"
+                      (click)="requestAdministratorRevocation(administrator)">
+                      {{ activeAction() === 'administrator:' + administrator.userId ? 'Retirando…' : 'Retirar rol' }}
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+
+    <section aria-labelledby="invitations-heading">
+      <div class="section-heading">
+        <h3 id="invitations-heading">Invitaciones</h3>
+      </div>
+      @if (invitationsError(); as message) {
+        <p class="error" role="alert">{{ message }}</p>
+        <button mat-stroked-button type="button" (click)="loadInvitations()"
+          [disabled]="invitationsLoading()">Reintentar</button>
+      } @else if (invitationsLoading()) {
+        <p role="status">Cargando invitaciones…</p>
+      } @else if (invitations().length === 0) {
+        <p class="empty-state">No hay invitaciones para mostrar.</p>
+      } @else {
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Nombre</th>
+                <th scope="col">Correo</th>
+                <th scope="col">Estado</th>
+                <th scope="col">Creada</th>
+                <th scope="col">Vence</th>
+                <th scope="col">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (invitation of invitations(); track invitation.invitationId) {
+                <tr>
+                  <td>{{ invitation.displayName }}</td>
+                  <td>{{ invitation.email }}</td>
+                  <td>{{ invitation.status }}</td>
+                  <td>{{ formatDate(invitation.createdAtUtc) }}</td>
+                  <td>{{ formatDate(invitation.expiresAtUtc) }}</td>
+                  <td>
+                    @if (invitation.status === 'Pending') {
+                      <button mat-button type="button"
+                        [disabled]="activeAction() !== null"
+                        (click)="requestInvitationRevocation(invitation)">
+                        {{ activeAction() === 'invitation:' + invitation.invitationId ? 'Revocando…' : 'Revocar' }}
+                      </button>
+                    } @else {
+                      <span>—</span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+</section>

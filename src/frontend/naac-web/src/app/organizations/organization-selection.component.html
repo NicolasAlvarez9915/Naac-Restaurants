@@ -10,6 +10,20 @@
     <button mat-button type="button" (click)="logout()">Cerrar sesión</button>
   </header>
 
+  @if (canAccessPlatform()) {
+    <nav class="platform-actions" aria-label="Administración de plataforma">
+      <a mat-flat-button routerLink="/platform">Administración de plataforma</a>
+    </nav>
+  }
+  @if (canRegisterAnotherOrganization()) {
+    <nav class="organization-registration-actions" aria-label="Registro de organización">
+      <a mat-flat-button routerLink="/organization-registration">Registrar otra organización</a>
+    </nav>
+  }
+  @if (platformAccessError(); as message) {
+    <p class="error-message" role="alert">{{ message }}</p>
+  }
+
   @if (loading()) {
     <p role="status">Cargando organizaciones…</p>
   } @else if (errorMessage(); as message) {
@@ -17,7 +31,11 @@
   } @else if (session.organizations().length === 0) {
     <section class="empty-state" aria-labelledby="empty-title">
       <h2 id="empty-title">No tienes organizaciones activas</h2>
-      <p>Solicita acceso al administrador de tu organización.</p>
+      @if (canAccessPlatform()) {
+        <p>Administra las organizaciones desde la consola de plataforma.</p>
+      } @else {
+        <p>Solicita acceso al administrador de tu organización.</p>
+      }
     </section>
   } @else {
     <section class="organization-list" aria-label="Organizaciones disponibles">

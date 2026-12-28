@@ -178,6 +178,146 @@ public sealed class PermissionResolutionTests
             new PermissionRequirement("platform.audit.read"))).Succeeded);
     }
 
+    [Fact]
+    public async Task CustomPlatformTemplateDoesNotBypassTenantMembershipAuthorization()
+    {
+        await using var factory = new NaacApiFactory();
+        using var client = factory.CreateClient();
+        using var scope = factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<NaacDbContext>();
+        var scenario = await SeedScenarioAsync(dbContext);
+        var user = NewUser();
+        var now = DateTime.UtcNow;
+        var templateId = Guid.NewGuid();
+        dbContext.Users.Add(user);
+        dbContext.Permissions.Add(new Permission
+        {
+            PermissionKey = "cities.manage",
+            ModuleCode = "platform",
+            Description = "Manage cities"
+        });
+        dbContext.RoleTemplates.Add(new RoleTemplate
+        {
+            RoleTemplateId = templateId,
+            Code = "custom-platform-template",
+            Name = "Custom platform",
+            AllowedScopeMask = 1,
+            IsReadOnly = false,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
+        });
+        dbContext.RoleTemplatePermissions.Add(new RoleTemplatePermission
+        {
+            RoleTemplateId = templateId,
+            PermissionKey = "cities.manage"
+        });
+        dbContext.UserPlatformRoleTemplateAssignments.Add(new UserPlatformRoleTemplateAssignment
+        {
+            UserId = user.Id,
+            RoleTemplateId = templateId,
+            AssignedAtUtc = now
+        });
+        await dbContext.SaveChangesAsync();
+
+        var principal = Principal(user.Id);
+        var resolver = scope.ServiceProvider.GetRequiredService<PermissionResolver>();
+        Assert.True(await resolver.HasPlatformPermissionAsync(principal, "cities.manage"));
+        Assert.False(await resolver.HasOrganizationPermissionAsync(
+            principal,
+            "orders.create",
+            new OrganizationPermissionContext(
+                scenario.OrganizationId,
+                new OrganizationAuthorizationResource(scenario.OrganizationId))));
+        Assert.False(await resolver.HasOrganizationPermissionAsync(
+            principal,
+            "cities.manage",
+            new OrganizationPermissionContext(
+                scenario.OrganizationId,
+                new OrganizationAuthorizationResource(scenario.OrganizationId))));
+    }
+
+    [Fact]
+    public async Task PlatformAdminWithoutMembershipReceivesCatalogPermissionsForValidatedTenantResources()
+    {
+        await using var factory = new NaacApiFactory();
+        using var client = factory.CreateClient();
+        using var scope = factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<NaacDbContext>();
+        var scenario = await SeedScenarioAsync(dbContext);
+        var user = NewUser();
+        var now = DateTime.UtcNow;
+        var templateId = Guid.NewGuid();
+        dbContext.Users.Add(user);
+        dbContext.RoleTemplates.Add(new RoleTemplate
+        {
+            RoleTemplateId = templateId,
+            Code = "platform-admin",
+            Name = "Platform administrator",
+            AllowedScopeMask = 1,
+            IsReadOnly = true,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
+        });
+        dbContext.UserPlatformRoleTemplateAssignments.Add(new UserPlatformRoleTemplateAssignment
+        {
+            UserId = user.Id,
+            RoleTemplateId = templateId,
+            AssignedAtUtc = now
+        });
+        await dbContext.SaveChangesAsync();
+
+        var principal = Principal(user.Id);
+        var resolver = scope.ServiceProvider.GetRequiredService<PermissionResolver>();
+        Assert.True(await resolver.HasOrganizationPermissionAsync(
+            principal,
+            "orders.create",
+            new OrganizationPermissionContext(
+                scenario.OrganizationId,
+                new OrganizationAuthorizationResource(scenario.OrganizationId))));
+        Assert.True(await resolver.HasOrganizationPermissionAsync(
+            principal,
+            "payments.record",
+            new OrganizationPermissionContext(
+                scenario.OrganizationId,
+                new BranchAuthorizationResource(scenario.BranchAId))));
+        Assert.False(await resolver.HasOrganizationPermissionAsync(
+            principal,
+            "orders.create",
+            new OrganizationPermissionContext(
+                scenario.OrganizationId,
+                new RestaurantAuthorizationResource(scenario.ForeignRestaurantId))));
+        Assert.False(await resolver.HasOrganizationPermissionAsync(
+            principal,
+            "not.registered",
+            new OrganizationPermissionContext(
+                scenario.OrganizationId,
+                new OrganizationAuthorizationResource(scenario.OrganizationId))));
+
+        var effective = await resolver.GetEffectivePermissionsAsync(principal, scenario.OrganizationId);
+        var effectiveGrants = effective!;
+        Assert.Equal(
+            new[] { "orders.create", "payments.record", "tables.open_session" },
+            effectiveGrants.Select(grant => grant.PermissionKey));
+        Assert.All(effectiveGrants, grant =>
+        {
+            Assert.Equal("Organization", grant.ScopeType);
+            Assert.Equal(scenario.OrganizationId, grant.ResourceId);
+        });
+        Assert.Equal(
+            new[] { "platform.audit.read" },
+            await resolver.GetEffectivePlatformPermissionsAsync(principal));
+
+        var organization = await dbContext.Organizations
+            .SingleAsync(item => item.OrganizationId == scenario.OrganizationId);
+        organization.Status = OrganizationStatus.Suspended;
+        await dbContext.SaveChangesAsync();
+        Assert.False(await resolver.HasOrganizationPermissionAsync(
+            principal,
+            "orders.create",
+            new OrganizationPermissionContext(scenario.OrganizationId)));
+        Assert.Null(await resolver.GetEffectivePermissionsAsync(principal, scenario.OrganizationId));
+    }
+
     private static async Task<bool> AuthorizeAsync(
         IAuthorizationService authorization,
         ClaimsPrincipal principal,

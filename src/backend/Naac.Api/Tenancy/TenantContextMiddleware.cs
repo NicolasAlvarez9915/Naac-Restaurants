@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using Naac.Api.Authorization;
 using Naac.Persistence;
 using Naac.Persistence.Entities;
 using Naac.Persistence.Tenancy;
@@ -14,7 +15,10 @@ public sealed class TenantContextMiddleware(RequestDelegate next)
 {
     private const string OrganizationRouteKey = "organizationId";
 
-    public async Task InvokeAsync(HttpContext context, TenantContext tenantContext)
+    public async Task InvokeAsync(
+        HttpContext context,
+        TenantContext tenantContext,
+        PermissionResolver permissionResolver)
     {
         // Anonymous requests keep an empty context and are rejected later by authorization.
         if (context.User.Identity?.IsAuthenticated == true
@@ -24,8 +28,19 @@ public sealed class TenantContextMiddleware(RequestDelegate next)
 
             if (context.GetRouteValue(OrganizationRouteKey) is { } routeValue)
             {
-                if (!Guid.TryParse(routeValue.ToString(), out var organizationId)
-                    || !await HasActiveMembershipAsync(context, userId, organizationId))
+                if (!Guid.TryParse(routeValue.ToString(), out var organizationId))
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return;
+                }
+
+                var isPlatformAdmin = await permissionResolver.IsPlatformAdminAsync(
+                    context.User,
+                    context.RequestAborted);
+                var hasTenantAccess = isPlatformAdmin
+                    ? await HasActiveOrganizationAsync(context, organizationId)
+                    : await HasActiveMembershipAsync(context, userId, organizationId);
+                if (!hasTenantAccess)
                 {
                     context.Response.StatusCode = StatusCodes.Status403Forbidden;
                     return;
@@ -52,5 +67,16 @@ public sealed class TenantContextMiddleware(RequestDelegate next)
                     && membership.Status == OrganizationMembershipStatus.Active
                     && membership.User.Status == NaacUserStatus.Active
                     && membership.Organization.Status == OrganizationStatus.Active,
+                context.RequestAborted);
+
+    private static Task<bool> HasActiveOrganizationAsync(
+        HttpContext context,
+        Guid organizationId) =>
+        context.RequestServices.GetRequiredService<NaacDbContext>()
+            .Organizations
+            .AsNoTracking()
+            .AnyAsync(
+                organization => organization.OrganizationId == organizationId
+                    && organization.Status == OrganizationStatus.Active,
                 context.RequestAborted);
 }

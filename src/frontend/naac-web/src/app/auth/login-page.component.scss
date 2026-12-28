@@ -49,6 +49,12 @@ button {
   color: #fff;
 }
 
+.registration-link {
+  display: inline-block;
+  margin: 16px 0 8px;
+  font-weight: 700;
+}
+
 @media (max-width: 480px) {
   .login-card {
     padding: 26px 20px;

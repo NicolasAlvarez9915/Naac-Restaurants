@@ -32,6 +32,7 @@ public sealed class RbacRoleService(NaacDbContext dbContext)
     private const byte PlatformScope = 1;
     private const byte OrganizationScopeMask = 2 | 4 | 8;
     private const string PlatformModule = "platform";
+    private const string PlatformAdminTemplateCode = "platform-admin";
     private const string AuditOperationsRead = "audit.operations.read";
     private const string RolesManage = "roles.manage";
 
@@ -266,6 +267,32 @@ public sealed class RbacRoleService(NaacDbContext dbContext)
         Guid userId,
         CancellationToken cancellationToken = default)
     {
+        return await BootstrapOrganizationAdminWithinTransactionCoreAsync(
+            organizationId,
+            userId,
+            assignedByUserId: null,
+            cancellationToken);
+    }
+
+    public async Task<OrganizationRole> BootstrapOrganizationAdminWithinTransactionAsync(
+        Guid organizationId,
+        Guid userId,
+        Guid assignedByUserId,
+        CancellationToken cancellationToken = default)
+    {
+        return await BootstrapOrganizationAdminWithinTransactionCoreAsync(
+            organizationId,
+            userId,
+            assignedByUserId,
+            cancellationToken);
+    }
+
+    private async Task<OrganizationRole> BootstrapOrganizationAdminWithinTransactionCoreAsync(
+        Guid organizationId,
+        Guid userId,
+        Guid? assignedByUserId,
+        CancellationToken cancellationToken)
+    {
         if (dbContext.Database.IsRelational() && dbContext.Database.CurrentTransaction is null)
         {
             throw new InvalidOperationException(
@@ -326,13 +353,13 @@ public sealed class RbacRoleService(NaacDbContext dbContext)
             MembershipRoleScopeType.Organization,
             null,
             null,
-            null,
+            assignedByUserId,
             cancellationToken,
             role);
 
         AddAuditEvent(
             organizationId,
-            null,
+            assignedByUserId,
             "rbac.bootstrap.organization_admin",
             "MembershipRoleAssignment",
             assignment.AssignmentId,
@@ -359,6 +386,64 @@ public sealed class RbacRoleService(NaacDbContext dbContext)
             .SingleOrDefaultAsync(item => item.RoleTemplateId == roleTemplateId, cancellationToken)
             ?? throw NotFound("La plantilla de rol no existe.");
 
+        return await AssignPlatformRoleTemplateCoreAsync(
+            userId,
+            template,
+            assignedByUserId,
+            cancellationToken);
+    }
+
+    public async Task<UserPlatformRoleTemplateAssignment> BootstrapPlatformAdminWithinTransactionAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        if (dbContext.Database.IsRelational() && dbContext.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException(
+                "Platform-admin bootstrap requires the caller's transaction.");
+        }
+
+        var template = await dbContext.RoleTemplates
+            .Include(item => item.RoleTemplatePermissions)
+                .ThenInclude(grant => grant.Permission)
+            .SingleOrDefaultAsync(
+                item => item.Code == PlatformAdminTemplateCode,
+                cancellationToken)
+            ?? throw NotFound("La plantilla platform-admin no existe.");
+
+        if (!template.IsReadOnly
+            || template.AllowedScopeMask != PlatformScope
+            || template.RoleTemplatePermissions.Any(
+                grant => !string.Equals(
+                    grant.Permission.ModuleCode,
+                    PlatformModule,
+                    StringComparison.Ordinal)))
+        {
+            throw Conflict("La plantilla platform-admin no es válida para el bootstrap.");
+        }
+
+        var user = await dbContext.Users
+            .SingleOrDefaultAsync(item => item.Id == userId, cancellationToken)
+            ?? throw NotFound("El usuario no existe.");
+        if (user.Status != NaacUserStatus.Active)
+        {
+            throw Conflict("El usuario no está activo.");
+        }
+
+        return await AssignPlatformRoleTemplateCoreAsync(
+            userId,
+            template,
+            assignedByUserId: null,
+            cancellationToken);
+    }
+
+    private async Task<UserPlatformRoleTemplateAssignment> AssignPlatformRoleTemplateCoreAsync(
+        Guid userId,
+        RoleTemplate template,
+        Guid? assignedByUserId,
+        CancellationToken cancellationToken)
+    {
+        var roleTemplateId = template.RoleTemplateId;
         if ((template.AllowedScopeMask & PlatformScope) == 0)
         {
             throw Invalid("Solo se pueden asignar como roles de plataforma plantillas cuyo ámbito incluya Platform.");

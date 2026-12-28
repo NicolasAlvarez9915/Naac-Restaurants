@@ -1,0 +1,71 @@
+:host {
+  display: block;
+}
+
+.registration-page {
+  display: grid;
+  min-height: 100%;
+  place-items: start center;
+  padding: 3rem 1rem;
+  background: #f5f7f8;
+}
+
+.registration-card {
+  display: grid;
+  gap: 0.75rem;
+  width: min(100%, 38rem);
+  padding: 2rem;
+  border: 1px solid #d6dde5;
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 0.75rem 2rem rgb(26 39 52 / 8%);
+}
+
+.eyebrow {
+  margin: 0;
+  color: #536477;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(1.5rem, 5vw, 2rem);
+}
+
+.intro,
+.notice,
+.session-identity {
+  margin: 0;
+}
+
+form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+form > div {
+  display: grid;
+  gap: 0.5rem;
+}
+
+mat-form-field {
+  width: 100%;
+}
+
+button {
+  min-height: 44px;
+  background: #153f35;
+  color: #fff;
+}
+
+.error {
+  margin: 0;
+  color: #a32121;
+}
+
+.login-link {
+  justify-self: start;
+  margin-top: 0.75rem;
+}

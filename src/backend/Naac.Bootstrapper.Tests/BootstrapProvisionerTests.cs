@@ -29,37 +29,12 @@ public sealed class BootstrapProvisionerTests
         Assert.DoesNotContain(secret, target.ConfirmationPhrase, StringComparison.Ordinal);
     }
 
-    private static async Task<Guid> SeedOrganizationAdminTemplateAsync(NaacDbContext dbContext)
-    {
-        var template = await dbContext.RoleTemplates
-            .AsNoTracking()
-            .SingleAsync(item => item.Code == "organization-admin");
-        return template.RoleTemplateId;
-    }
-
     [Fact]
     public void MissingOrIncompleteConnectionStringIsRejectedWithoutExposingIt()
     {
         Assert.Throws<BootstrapperException>(() => BootstrapDatabaseTarget.FromConnectionString(null));
         Assert.Throws<BootstrapperException>(() =>
             BootstrapDatabaseTarget.FromConnectionString("Server=localhost;Password=private-value"));
-    }
-
-    private sealed class FailOrganizationAuditWriteInterceptor : SaveChangesInterceptor
-    {
-        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
-            DbContextEventData eventData,
-            InterceptionResult<int> result,
-            CancellationToken cancellationToken = default)
-        {
-            if (eventData.Context?.ChangeTracker.Entries<OrganizationAuditEvent>()
-                .Any(entry => entry.State == EntityState.Added) == true)
-            {
-                throw new InjectedWriteException();
-            }
-
-            return base.SavingChangesAsync(eventData, result, cancellationToken);
-        }
     }
 
     [Theory]
@@ -128,48 +103,46 @@ public sealed class BootstrapProvisionerTests
     }
 
     [Fact]
-    public async Task InitialOrganizationSetupCreatesOwnerAndOrganizationAdminAtomically()
+    public async Task InitialPlatformAdminSetupCreatesOnlyGlobalUserAndPlatformRoleAtomically()
     {
         await using var host = await TestHost.CreateAsync();
-        var templateId = await SeedOrganizationAdminTemplateAsync(host.DbContext);
 
-        var result = await host.InitialSetup.ProvisionAsync(new InitialOrganizationSetupRequest(
+        var result = await host.InitialPlatformAdminSetup.ProvisionAsync(new InitialPlatformAdminSetupRequest(
             "owner@example.test",
             "Initial Owner",
-            "NaacTest-password1!",
-            "Initial Organization",
-            "Initial Group"));
+            "NaacTest-password1!"));
 
         var user = await host.DbContext.Users.SingleAsync();
-        var organization = await host.DbContext.Organizations.SingleAsync();
-        var membership = await host.DbContext.OrganizationMemberships.SingleAsync();
-        var role = await host.DbContext.OrganizationRoles.SingleAsync();
-        var assignment = await host.DbContext.MembershipRoleAssignments.SingleAsync();
+        Assert.Empty(await host.DbContext.Organizations.ToListAsync());
+        Assert.Empty(await host.DbContext.OrganizationMemberships.ToListAsync());
+        Assert.Empty(await host.DbContext.OrganizationRoles.ToListAsync());
+        Assert.Empty(await host.DbContext.MembershipRoleAssignments.ToListAsync());
+        var platformAssignment = await host.DbContext.UserPlatformRoleTemplateAssignments
+            .Include(item => item.RoleTemplate)
+            .SingleAsync();
         var userManager = host.Scope.ServiceProvider.GetRequiredService<UserManager<NaacUser>>();
 
         Assert.Equal(user.Id, result.User.Id);
-        Assert.Equal(organization.OrganizationId, result.OrganizationId);
         Assert.True(await userManager.CheckPasswordAsync(user, "NaacTest-password1!"));
         Assert.Equal(NaacUserStatus.Active, user.Status);
-        Assert.Equal(OrganizationStatus.Active, organization.Status);
-        Assert.Equal(OrganizationMembershipStatus.Active, membership.Status);
-        Assert.Equal("organization-admin", role.Code);
-        Assert.Equal(templateId, role.ClonedFromTemplateId);
-        Assert.Equal(MembershipRoleScopeType.Organization, assignment.ScopeType);
-        Assert.Equal(membership.MembershipId, assignment.MembershipId);
-        Assert.Equal("rbac.bootstrap.organization_admin",
-            (await host.DbContext.OrganizationAuditEvents.SingleAsync()).ActionCode);
+        Assert.Equal(user.Id, platformAssignment.UserId);
+        Assert.Equal("platform-admin", platformAssignment.RoleTemplate.Code);
         Assert.Equal(1, await host.DbContext.Users.CountAsync());
-        Assert.Equal(1, await host.DbContext.Organizations.CountAsync());
-        Assert.Equal(1, await host.DbContext.OrganizationMemberships.CountAsync());
-        Assert.Equal(1, await host.DbContext.OrganizationRoles.CountAsync());
-        Assert.Equal(1, await host.DbContext.MembershipRoleAssignments.CountAsync());
+        Assert.Equal(1, await host.DbContext.UserPlatformRoleTemplateAssignments.CountAsync());
+        Assert.False(await host.InitialPlatformAdminSetup.IsRequiredAsync());
+        await Assert.ThrowsAsync<InitialPlatformAdminSetupConflictException>(() =>
+            host.InitialPlatformAdminSetup.ProvisionAsync(new InitialPlatformAdminSetupRequest(
+                "second@example.test",
+                "Second account",
+                "NaacTest-password1!")));
+        Assert.Equal(1, await host.DbContext.Users.CountAsync());
+        Assert.Equal(1, await host.DbContext.UserPlatformRoleTemplateAssignments.CountAsync());
     }
 
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
-    public async Task InitialOrganizationSetupConflictsWhenUsersOrOrganizationsExist(
+    public async Task InitialPlatformAdminSetupConflictsWhenUsersOrOrganizationsExist(
         bool seedUser,
         bool seedOrganization)
     {
@@ -178,13 +151,11 @@ public sealed class BootstrapProvisionerTests
         if (seedOrganization) host.DbContext.Organizations.Add(NewOrganization("Existing Organization"));
         await host.DbContext.SaveChangesAsync();
 
-        await Assert.ThrowsAsync<InitialOrganizationSetupConflictException>(() =>
-            host.InitialSetup.ProvisionAsync(new InitialOrganizationSetupRequest(
+        await Assert.ThrowsAsync<InitialPlatformAdminSetupConflictException>(() =>
+            host.InitialPlatformAdminSetup.ProvisionAsync(new InitialPlatformAdminSetupRequest(
                 "owner@example.test",
                 "Initial Owner",
-                "NaacTest-password1!",
-                "Initial Organization",
-                null)));
+                "NaacTest-password1!")));
 
         Assert.Equal(seedUser ? 1 : 0, await host.DbContext.Users.CountAsync());
         Assert.Equal(seedOrganization ? 1 : 0, await host.DbContext.Organizations.CountAsync());
@@ -192,18 +163,15 @@ public sealed class BootstrapProvisionerTests
     }
 
     [Fact]
-    public async Task InitialOrganizationSetupRollsBackIdentityAndTenantRecordsWhenRbacAuditFails()
+    public async Task InitialPlatformAdminSetupRollsBackUserWhenPlatformAssignmentFails()
     {
-        await using var host = await TestHost.CreateAsync(new FailOrganizationAuditWriteInterceptor());
-        await SeedOrganizationAdminTemplateAsync(host.DbContext);
+        await using var host = await TestHost.CreateAsync(new FailPlatformAssignmentInterceptor());
 
         await Assert.ThrowsAsync<InjectedWriteException>(() =>
-            host.InitialSetup.ProvisionAsync(new InitialOrganizationSetupRequest(
+            host.InitialPlatformAdminSetup.ProvisionAsync(new InitialPlatformAdminSetupRequest(
                 "owner@example.test",
                 "Initial Owner",
-                "NaacTest-password1!",
-                "Initial Organization",
-                null)));
+                "NaacTest-password1!")));
 
         await using var verificationContext = new NaacDbContext(host.Options);
         Assert.Empty(await verificationContext.Users.ToListAsync());
@@ -211,6 +179,7 @@ public sealed class BootstrapProvisionerTests
         Assert.Empty(await verificationContext.OrganizationMemberships.ToListAsync());
         Assert.Empty(await verificationContext.OrganizationRoles.ToListAsync());
         Assert.Empty(await verificationContext.MembershipRoleAssignments.ToListAsync());
+        Assert.Empty(await verificationContext.UserPlatformRoleTemplateAssignments.ToListAsync());
         Assert.Empty(await verificationContext.OrganizationAuditEvents.ToListAsync());
     }
 
@@ -376,7 +345,7 @@ public sealed class BootstrapProvisionerTests
                 scope.ServiceProvider.GetRequiredService<UserManager<NaacUser>>(),
                 scope.ServiceProvider.GetRequiredService<RbacRoleService>(),
                 new TenantContext());
-            InitialSetup = new InitialOrganizationSetupService(
+            InitialPlatformAdminSetup = new InitialPlatformAdminSetupService(
                 DbContext,
                 scope.ServiceProvider.GetRequiredService<UserManager<NaacUser>>(),
                 scope.ServiceProvider.GetRequiredService<RbacRoleService>(),
@@ -387,7 +356,7 @@ public sealed class BootstrapProvisionerTests
         public DbContextOptions<NaacDbContext> Options { get; }
         public NaacDbContext DbContext { get; }
         public BootstrapProvisioner Provisioner { get; }
-        public InitialOrganizationSetupService InitialSetup { get; }
+        public InitialPlatformAdminSetupService InitialPlatformAdminSetup { get; }
 
         public static async Task<TestHost> CreateAsync(SaveChangesInterceptor? interceptor = null)
         {
@@ -463,6 +432,24 @@ public sealed class BootstrapProvisionerTests
             CancellationToken cancellationToken = default)
         {
             if (eventData.Context?.ChangeTracker.Entries<Organization>()
+                .Any(entry => entry.State == EntityState.Added) == true)
+            {
+                throw new InjectedWriteException();
+            }
+
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    private sealed class FailPlatformAssignmentInterceptor : SaveChangesInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (eventData.Context?.ChangeTracker
+                .Entries<UserPlatformRoleTemplateAssignment>()
                 .Any(entry => entry.State == EntityState.Added) == true)
             {
                 throw new InjectedWriteException();

@@ -17,7 +17,7 @@ namespace Naac.SqlServer.Tests;
 public sealed class TenantBootstrapAndMigrationTests
 {
     [Fact]
-    public async Task InitialOrganizationSetupSerializesConcurrentRequestsAcrossSqlServerTransactions()
+    public async Task InitialPlatformAdminSetupSerializesConcurrentRequestsAcrossSqlServerTransactions()
     {
         await using var database = await SqlServerTestDatabase.CreateAsync();
         var services = new ServiceCollection();
@@ -25,7 +25,7 @@ public sealed class TenantBootstrapAndMigrationTests
         services.AddNaacSqlServer(database.ConnectionString);
         services.AddScoped<TenantContext>();
         services.AddScoped<RbacRoleService>();
-        services.AddScoped<InitialOrganizationSetupService>();
+        services.AddScoped<InitialPlatformAdminSetupService>();
         services
             .AddIdentityCore<NaacUser>(options => options.User.RequireUniqueEmail = true)
             .AddEntityFrameworkStores<NaacDbContext>();
@@ -36,16 +36,14 @@ public sealed class TenantBootstrapAndMigrationTests
             await using var scope = provider.CreateAsyncScope();
             try
             {
-                await scope.ServiceProvider.GetRequiredService<InitialOrganizationSetupService>()
-                    .ProvisionAsync(new InitialOrganizationSetupRequest(
+                await scope.ServiceProvider.GetRequiredService<InitialPlatformAdminSetupService>()
+                    .ProvisionAsync(new InitialPlatformAdminSetupRequest(
                         "concurrent-owner@example.test",
                         "Concurrent Owner",
-                        TenantFixture.Password,
-                        "Concurrent Organization",
-                        null));
+                        TenantFixture.Password));
                 return "completed";
             }
-            catch (InitialOrganizationSetupConflictException exception)
+            catch (InitialPlatformAdminSetupConflictException exception)
             {
                 return exception.Message;
             }
@@ -58,24 +56,14 @@ public sealed class TenantBootstrapAndMigrationTests
 
         await using var verification = database.CreateMigrationContext();
         Assert.Equal(1, await verification.Users.CountAsync());
-        var organizationId = await verification.Organizations
-            .Select(organization => organization.OrganizationId)
+        Assert.Empty(await verification.Organizations.ToListAsync());
+        Assert.Empty(await verification.OrganizationMemberships.ToListAsync());
+        Assert.Empty(await verification.OrganizationRoles.ToListAsync());
+        Assert.Empty(await verification.MembershipRoleAssignments.ToListAsync());
+        var assignment = await verification.UserPlatformRoleTemplateAssignments
+            .Include(item => item.RoleTemplate)
             .SingleAsync();
-        await verification.Database.OpenConnectionAsync();
-        try
-        {
-            await verification.Database.ExecuteSqlInterpolatedAsync(
-                $"EXEC sys.sp_set_session_context @key=N'NaacOrganizationId', @value={organizationId};");
-            Assert.Equal(1, await verification.OrganizationMemberships.CountAsync());
-            Assert.Equal(1, await verification.OrganizationRoles.CountAsync());
-            Assert.Equal(1, await verification.MembershipRoleAssignments.CountAsync());
-        }
-        finally
-        {
-            await verification.Database.ExecuteSqlRawAsync(
-                "EXEC sys.sp_set_session_context @key=N'NaacOrganizationId', @value=NULL;");
-            await verification.Database.CloseConnectionAsync();
-        }
+        Assert.Equal("platform-admin", assignment.RoleTemplate.Code);
     }
 
     [Fact]
